@@ -471,6 +471,13 @@ static bool holdSleepWhileUsbPowered() {
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
+
+  // Darken before the sleep screen paints, not after: e-paper holds its image
+  // with no power, so the light going out is what makes sleep feel immediate
+  // while the cover paint finishes unseen. SETTINGS.frontlightOn is
+  // deliberately untouched -- Restore Light on Wake reads it on the way back.
+  Frontlight.setOn(false);
+
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Sleep may end in a power-off (battery death, latch); persist the clock
@@ -509,10 +516,13 @@ void enterDeepSleep(bool fromTimeout = false) {
     WiFi.mode(WIFI_OFF);
   }
 
-#if FREEINK_DEVICE_PICCO
-  // The I2C LED driver keeps its state through deep sleep; switch it off here
-  // (SETTINGS.frontlightOn keeps the preference for restore-on-wake).
+  // A net, not the primary: the light is already off from the top of this
+  // function unless something re-lit it during teardown -- the frontlight
+  // panel's brightness controls do that if its own light toggle was off. setOn
+  // is idempotent, so on every other sleep this is one early return.
   Frontlight.setOn(false);
+
+#if FREEINK_DEVICE_PICCO
   const bool wakeOnHeldButton = holdSleepWhileUsbPowered();
 #else
   const bool wakeOnHeldButton = false;
@@ -643,6 +653,12 @@ void setup() {
     LOG_ERR("MAIN", "SD card initialization failed");
     setupDisplayAndFonts(isSilentReboot);
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
+    // Returns above Frontlight.begin(), which is the only thing that releases the
+    // pad hold startDeepSleep() leaves behind -- so the light stays parked for the
+    // rest of this boot. Harmless as it stands, because LEDC is never attached on
+    // this path either, so the light could not be lit regardless. Note that
+    // Frontlight.begin() cannot simply move above this gate: it reads SETTINGS,
+    // which is loaded further down.
     return;
   }
 

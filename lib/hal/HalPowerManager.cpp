@@ -11,9 +11,9 @@
 
 #include "HalGPIO.h"
 
-#if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
+// Unconditional: startDeepSleep() parks the frontlight pads on every board, and
+// the HAL is inert on the ones that have no light.
 #include <HalFrontlight.h>
-#endif
 
 #if FREEINK_DEVICE_PICCO
 #include <driver/gpio.h>
@@ -83,11 +83,35 @@ void HalPowerManager::setPowerSaving(bool enabled) {
 
 void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton) const {
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
-  // The frontlight driver and touch share I2C; turn the light off before touch
-  // releases the bus. On Picco this also puts the TMA525C to sleep.
+  // The frontlight driver and touch share I2C, so the light has to go off while
+  // the bus is still up: this must stay ahead of gpio.prepareForDeepSleep()
+  // below, which ends with Wire.end(). On Picco that call also sleeps the
+  // TMA525C. Darkening for the look of it happens earlier, in enterDeepSleep();
+  // this one is here for the bus order.
   Frontlight.setOn(false);
   gpio.prepareForDeepSleep();
 #endif
+
+  // Make the frontlight's state through the sleep deterministic: setOn(false)
+  // only zeroes the duty, leaving the pad routed to LEDC, and deep sleep powers
+  // the digital IO domain down -- so an unlatched pad floats and an external pull
+  // decides what the light does. HalFrontlight.h has what this covers per board;
+  // the next boot's FrontlightManager::begin() releases the hold before LEDC
+  // re-claims the pins.
+  //
+  // It belongs HERE rather than in enterDeepSleep(): this is the only function in
+  // the firmware that reaches deep sleep, and two of its three callers are the
+  // ghost-wake paths in setup() that sleep again without enterDeepSleep(). Those
+  // run after Frontlight.begin(), which by then has released the hold and
+  // re-attached LEDC -- and with Restore Light on Wake set the light may actually
+  // be lit -- so they would otherwise sleep with the pads floating.
+  //
+  // Ordering: after the EEGO/Picco I2C teardown above, where it needs no bus
+  // because it is a no-op on both of those boards, and before the Paper Mono PMIC
+  // shutdown below, since that board parks by writing a PM1 register. Nothing may
+  // try to light the frontlight after this point.
+  Frontlight.prepareForDeepSleep();
+
 #ifdef ENABLE_SERIAL_LOG
   // Tear down HWCDC so the host sees a clean disconnect and the peripheral
   // doesn't hold power domains that interfere with USB-powered GPIO wake.
