@@ -72,15 +72,6 @@ class ClippingStore {
                         // existing clipping is not mistaken for a redundant re-clip.
                         uint32_t replaceStartOffset = UINT32_MAX, uint32_t replaceEndOffset = UINT32_MAX);
   bool removeClippingAt(size_t index);
-  // Indices of stored clippings in the same spine item that are CONTAINED BY
-  // [startOffset, endOffset], highest index first, so a caller can remove them
-  // without invalidating the ones still to come. Empty unless both ends are
-  // anchored. A clipping that CONTAINS the range is never returned: that sets
-  // containedByExisting and clears the result, because the passage is already
-  // clipped and the larger clipping must survive.
-  std::vector<size_t> overlappingClippings(uint16_t spineIndex, uint32_t startOffset, uint32_t endOffset,
-                                           bool& containedByExisting, uint32_t replaceStartOffset = UINT32_MAX,
-                                           uint32_t replaceEndOffset = UINT32_MAX) const;
   bool saveToFile();
   bool prepareSync();
   bool finishUploads();
@@ -120,6 +111,16 @@ class ClippingStore {
   std::string bookAuthor;
   std::string storeFilePath;
   bool dirty = false;
+
+  // Indices of stored clippings in the same spine item that are CONTAINED BY
+  // [startOffset, endOffset], highest index first, so a caller can remove them
+  // without invalidating the ones still to come. Empty unless both ends are
+  // anchored. A clipping that CONTAINS the range is never returned: that sets
+  // containedByExisting and clears the result, because the passage is already
+  // clipped and the larger clipping must survive.
+  std::vector<size_t> overlappingClippings(uint16_t spineIndex, uint32_t startOffset, uint32_t endOffset,
+                                           bool& containedByExisting, uint32_t replaceStartOffset,
+                                           uint32_t replaceEndOffset) const;
 
   bool reserveClippings(size_t count);
   bool readFromFile();

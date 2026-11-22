@@ -21,8 +21,10 @@ class ClipSelectionActivity final : public Activity {
 
   // Source-offset range of an existing clipping in this spine item.
   struct MergeRange {
-    uint32_t startOffset = 0;
-    uint32_t endOffset = 0;
+    // UINT32_MAX is "position unknown" everywhere offsets are compared, and 0
+    // is a real position.
+    uint32_t startOffset = UINT32_MAX;
+    uint32_t endOffset = UINT32_MAX;
   };
 
   struct Selection {
@@ -126,6 +128,15 @@ class ClipSelectionActivity final : public Activity {
   bool hasInitialRange = false;
   // Whether initialRange's whole extent was found among the loaded words.
   bool initialRangeCovered = false;
+  // Loaded words a source range touches, and whether the loaded pages hold
+  // the range whole. The page window is bounded, so a range can arrive with
+  // only part of itself on screen.
+  struct RangeSpan {
+    int firstWord = -1;
+    int lastWord = -1;
+    bool covered = false;
+  };
+  RangeSpan spanForRange(MergeRange range) const;
   // Grows [first, last] to cover any mergeRange the selection overlaps.
   // Returns false when nothing moved.
   bool widenToMergeRanges(int& first, int& last) const;

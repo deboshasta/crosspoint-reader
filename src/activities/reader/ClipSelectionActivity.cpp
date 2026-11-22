@@ -108,33 +108,20 @@ void ClipSelectionActivity::onEnter() {
   }
   int openOnWord = -1;
   if (hasInitialRange) {
-    // Widest word span the range touches. A clipping may extend past the
-    // loaded page window, in which case this selects the part that is here --
-    // better than refusing to open the editor at all.
-    int firstHit = -1;
-    int lastHit = -1;
-    uint32_t coveredStart = UINT32_MAX;
-    uint32_t coveredEnd = 0;
-    for (size_t i = 0; i < wordCount; ++i) {
-      const WordBox& word = words[i];
-      if (word.startOffset == UINT32_MAX || word.endOffset == UINT32_MAX) continue;
-      if (word.endOffset <= initialRange.startOffset || word.startOffset >= initialRange.endOffset) continue;
-      if (firstHit < 0) firstHit = static_cast<int>(i);
-      lastHit = static_cast<int>(i);
-      coveredStart = std::min(coveredStart, word.startOffset);
-      coveredEnd = std::max(coveredEnd, word.endOffset);
-    }
-    if (firstHit >= 0) {
+    // A clipping may extend past the loaded page window, in which case this
+    // selects the part that is here -- better than refusing to open at all.
+    const RangeSpan span = spanForRange(initialRange);
+    if (span.firstWord >= 0) {
       // Conventional order, matching the long-press path and the handle code:
       // rangeStart is the anchor, `selected` is the end the keys and handles
       // move. Which page opens is decided separately, below.
-      rangeStart = firstHit;
-      selected = lastHit;
-      openOnWord = firstHit;
-      // The page window runs forwards from the current page, so a clipping that
-      // began earlier arrives with only its tail loaded. Say so: the reader
-      // must not replace a clipping whose start is off screen.
-      initialRangeCovered = coveredStart <= initialRange.startOffset && coveredEnd >= initialRange.endOffset;
+      rangeStart = span.firstWord;
+      selected = span.lastWord;
+      openOnWord = span.firstWord;
+      // The window is bounded, so a clipping that does not fit arrives partial
+      // even after the reader rebases it onto the clipping's own start page.
+      // Say so: a clipping it could not see all of must not be replaced.
+      initialRangeCovered = span.covered;
       if (!initialRangeCovered) {
         LOG_DBG("CLIP", "Editing a clipping that extends past the loaded pages; it will not be replaced");
       }
@@ -464,6 +451,24 @@ bool ClipSelectionActivity::selectionOffsets(const int first, const int last, ui
   return startOffset != UINT32_MAX;
 }
 
+ClipSelectionActivity::RangeSpan ClipSelectionActivity::spanForRange(const MergeRange range) const {
+  RangeSpan span;
+  uint32_t coveredStart = UINT32_MAX;
+  uint32_t coveredEnd = 0;
+  for (size_t i = 0; i < wordCount; ++i) {
+    const WordBox& word = words[i];
+    if (word.startOffset == UINT32_MAX || word.endOffset == UINT32_MAX) continue;
+    // Half-open: a word that merely ends where the range starts is adjacent.
+    if (word.endOffset <= range.startOffset || word.startOffset >= range.endOffset) continue;
+    if (span.firstWord < 0) span.firstWord = static_cast<int>(i);
+    span.lastWord = static_cast<int>(i);
+    coveredStart = std::min(coveredStart, word.startOffset);
+    coveredEnd = std::max(coveredEnd, word.endOffset);
+  }
+  span.covered = span.firstWord >= 0 && coveredStart <= range.startOffset && coveredEnd >= range.endOffset;
+  return span;
+}
+
 bool ClipSelectionActivity::widenToMergeRanges(int& first, int& last) const {
   uint32_t selStart = 0;
   uint32_t selEnd = 0;
@@ -474,39 +479,26 @@ bool ClipSelectionActivity::widenToMergeRanges(int& first, int& last) const {
     // Never widen back onto the clipping being edited. It is in this list like
     // any other, so without this a selection dragged inward is restored to the
     // original extent and no edit could ever remove a word.
-    if (hasInitialRange && range.startOffset == initialRange.startOffset &&
-        range.endOffset == initialRange.endOffset) {
+    if (hasInitialRange && range.startOffset == initialRange.startOffset && range.endOffset == initialRange.endOffset) {
       continue;
     }
     // Half-open comparison: a clipping that merely ends where this one starts
     // is adjacent, not overlapping, and stays its own clipping.
     if (range.endOffset <= selStart || range.startOffset >= selEnd) continue;
 
-    int firstHit = -1;
-    int lastHit = -1;
-    uint32_t coveredStart = UINT32_MAX;
-    uint32_t coveredEnd = 0;
-    for (size_t i = 0; i < wordCount; ++i) {
-      const WordBox& word = words[i];
-      if (word.startOffset == UINT32_MAX || word.endOffset == UINT32_MAX) continue;
-      if (word.endOffset <= range.startOffset || word.startOffset >= range.endOffset) continue;
-      if (firstHit < 0) firstHit = static_cast<int>(i);
-      lastHit = static_cast<int>(i);
-      coveredStart = std::min(coveredStart, word.startOffset);
-      coveredEnd = std::max(coveredEnd, word.endOffset);
-    }
+    const RangeSpan span = spanForRange(range);
     // Only swallow a clipping whose whole extent is in the loaded page window.
     // Otherwise the widened selection would hold fewer words than the range it
     // claims, and the stored text would understate the clipping -- worse than
     // leaving two honest clippings.
-    if (firstHit < 0 || coveredStart > range.startOffset || coveredEnd < range.endOffset) continue;
+    if (!span.covered) continue;
 
-    if (firstHit < first) {
-      first = firstHit;
+    if (span.firstWord < first) {
+      first = span.firstWord;
       moved = true;
     }
-    if (lastHit > last) {
-      last = lastHit;
+    if (span.lastWord > last) {
+      last = span.lastWord;
       moved = true;
     }
   }
@@ -529,7 +521,8 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   const bool widened = action == ClippingResult::Action::Clip && widenToMergeRanges(first, last);
   ClippingResult result;
   result.action = action;
-  result.editRangeCovered = initialRangeCovered;
+  // Gated deliberately: the flag means nothing for a lookup or a bookmark.
+  result.editRangeCovered = action == ClippingResult::Action::Clip && initialRangeCovered;
   const auto heap = HalMemory::getDefaultHeap();
   // reserve() aborts on OOM; leave room for the sort order and error popup too.
   const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;

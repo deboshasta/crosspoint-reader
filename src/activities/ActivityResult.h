@@ -52,8 +52,9 @@ struct ClippingResult {
   uint32_t startOffset = UINT32_MAX;
   uint32_t endOffset = UINT32_MAX;
   // Set when this selection was opened to edit an existing clipping AND every
-  // word of that clipping was on the loaded pages. Only then may the editor's
-  // result replace it: otherwise the unseen part would be discarded.
+  // word of that clipping was on the loaded pages. Only then may the result
+  // replace it: otherwise the unseen part would be discarded. Always false for
+  // a lookup or a bookmark, which replace nothing.
   bool editRangeCovered = false;
 };
 

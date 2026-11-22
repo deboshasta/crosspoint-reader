@@ -14,9 +14,12 @@ action_helpers = "\n".join(line for line in header.splitlines()
 clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordStart", 1)[1].split(
     "}  // namespace", 1
 )[0]
+# End the slice at the next member definition, not at confirmSelection: anything
+# defined in between lands in the harness as an out-of-class member of the stub
+# struct below, which does not declare it, and the harness stops compiling.
 build_text = "bool ClipSelectionActivity::buildSelectedText" + source.split(
     "bool ClipSelectionActivity::buildSelectedText", 1
-)[1].split("void ClipSelectionActivity::confirmSelection", 1)[0]
+)[1].split("bool ClipSelectionActivity::selectionOffsets", 1)[0]
 confirm_source = source.split("void ClipSelectionActivity::confirmSelection", 1)[1]
 memory_guard = "  const auto heap = HalMemory::getDefaultHeap();" + confirm_source.split(
     "  const auto heap = HalMemory::getDefaultHeap();", 1
