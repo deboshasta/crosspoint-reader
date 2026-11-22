@@ -426,17 +426,20 @@ bool MappedInputManager::wasMenuGesture() const { return wasTopEdgeDownSwipe(); 
 bool MappedInputManager::wasReaderMenuSwipeUp() const { return gpio.hasHomeKey() && wasBottomEdgeUpSwipe(); }
 
 bool MappedInputManager::wasStatusBarPeekSwipe() const {
-  // Home-key boards keep their bottom edge for the reader-menu swipe.
-  if (gpio.hasHomeKey()) return false;
+  // Every touch board, home key or not: one split, so the gesture does not have
+  // to be relearned per device. On a home-key board this is a SECOND route to the
+  // peek (the ShowStatusBar key action still works) and it costs that board the
+  // reader-menu swipe, because the manager claims the edge before the reader is
+  // asked. See wasReaderMenuSwipeUp().
   int startX = 0;
   if (!wasEdgeSwipe(fui::ScreenEdge::Bottom, &startX)) return false;
   return startX <= peekSwipeMaxX(renderer.getScreenWidth());
 }
 
 bool MappedInputManager::wasUsbTransferSwipe() const {
-  // Nothing to open without mass storage; home-key boards keep their bottom
-  // edge for the reader-menu swipe.
-  if (!usbSwipeZoneActive() || gpio.hasHomeKey()) return false;
+  // Nothing to open without mass storage. No board gate otherwise: the same
+  // split on every touch device, as above.
+  if (!usbSwipeZoneActive()) return false;
   int startX = 0;
   if (!wasEdgeSwipe(fui::ScreenEdge::Bottom, &startX)) return false;
   return startX >= usbSwipeMinX(renderer.getScreenWidth());
@@ -444,9 +447,14 @@ bool MappedInputManager::wasUsbTransferSwipe() const {
 
 // Unchanged by the zones above, and that is the point: this is the whole
 // bottom edge, for all of its consumers. The zones are offered to the reader
-// first and fall back here, so no part of the edge goes inert.
+// first and fall back here, so no part of the edge goes inert -- which is what
+// makes the middle 50% Home without anything testing for a middle.
+//
+// A home-key board answers to BOTH its key and the swipe now: the key is still
+// the configured Home action, and the swipe is the same edge every board has.
 bool MappedInputManager::wasHomeGesture() const {
-  return gpio.hasHomeKey() ? homeAction == HomeButtonAction::Home : wasBottomEdgeUpSwipe();
+  if (wasBottomEdgeUpSwipe()) return true;
+  return gpio.hasHomeKey() && homeAction == HomeButtonAction::Home;
 }
 
 bool MappedInputManager::wasLightPanelGesture() const { return wasTopEdgeDownSwipe(); }

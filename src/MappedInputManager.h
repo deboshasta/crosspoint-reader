@@ -111,23 +111,22 @@ class MappedInputManager {
   // Back = left-to-right swipe anchored at the left edge. Public so swipe-mode
   // page turns (reader) can exclude it from a plain SwipeDir::Right.
   bool wasBackGesture() const;
-  // Home-key boards use a short Home-key tap to exit; their bottom-edge swipe
-  // is the opt-in reader-menu gesture (wasReaderMenuSwipeUp). Other boards use
-  // the WHOLE bottom edge for Home, and the two tests below only ever REFINE
+  // EVERY touch board uses the WHOLE bottom edge for Home -- a home-key board
+  // answers to its key as well -- and the two tests below only ever REFINE
   // that: each reports that a swipe started in its quarter, and a caller that
   // declines leaves the swipe as Home. Deliberate -- this predicate has
   // several consumers, so a quarter no screen claims has to keep going Home
   // rather than become a dead strip of the edge.
   bool wasHomeGesture() const;
-  // Did a bottom-edge up swipe start in the leftmost quarter? Boards with no
-  // home key only: there the Home Button settings rows are not emitted, so
-  // this is the only route to the status bar reading. Answered by
+  // Did a bottom-edge up swipe start in the leftmost quarter? On a board with no
+  // home key this is the ONLY route to the status bar reading, since the Home
+  // Button settings rows are not emitted there; on a home-key board it is a
+  // second route beside the ShowStatusBar key action. Answered by
   // EpubReaderActivity::handleHomeGesture(), which declines when it cannot
   // paint, so Home still runs.
   bool wasStatusBarPeekSwipe() const;
-  // Did a bottom-edge up swipe start in the rightmost quarter? Same board
-  // gate, and false on builds with no USB mass storage, where nothing could
-  // claim it. Answered by EpubReaderActivity::handleHomeGesture() and nowhere
+  // Did a bottom-edge up swipe start in the rightmost quarter? False on builds
+  // with no USB mass storage, where nothing could claim it. Answered by EpubReaderActivity::handleHomeGesture() and nowhere
   // else: entering USB Drive unmounts the SD card and leaving it reboots, so
   // it asks first, and the reader is the only screen that can both ask and
   // put the reader back where it was on a cancel. Every other screen leaves
@@ -145,9 +144,11 @@ class MappedInputManager {
   }
   bool wasMenuGesture() const;
   // Bottom-edge up-swipe as the reader-menu gesture (SHOW_READER_MENU's Swipe
-  // Up option). Only meaningful on home-key boards, where Home lives on the
-  // key and the bottom edge is free; elsewhere the same swipe is the Home
-  // gesture and this returns false.
+  // Up option). UNREACHABLE as of the three-way bottom-edge split: the edge is
+  // the Home gesture on every touch board now, and ActivityManager::loop() acts
+  // on that and returns before the reader's loop runs, which is where ReaderUtils
+  // reads this. The settings row still exists and now does nothing. Kept so the
+  // dead path stays visible rather than deleted from under a live setting.
   bool wasReaderMenuSwipeUp() const;
   // Top-edge down-swipe opens the control center on touch boards.
   // ActivityManager consumes it before activity input.
