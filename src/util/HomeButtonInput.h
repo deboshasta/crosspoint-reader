@@ -20,6 +20,7 @@ enum class HomeButtonAction : uint8_t {
   // settings, so new actions go at the end. Keep ACTION_LABELS in step --
   // HomeButtonSettings.h static_asserts the two lengths match.
   Sleep,
+  ShowStatusBar,
   Count
 };
 

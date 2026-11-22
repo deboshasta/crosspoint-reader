@@ -221,6 +221,17 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
 namespace {
 constexpr unsigned long TOUCH_DOWN_SELECT_DELAY_MS = 90;
 constexpr unsigned long TOUCH_HELD_OVERRIDE_WINDOW_MS = 250;
+// Zones along the bottom edge on boards with no home key: leftmost quarter is
+// the status bar reading, rightmost is USB transfer, and anything a screen
+// does not claim stays Home. A product decision rather than a hard
+// constraint. One definition per boundary, so no caller can disagree.
+constexpr float PEEK_SWIPE_LEFT_FRAC = 0.25f;
+constexpr float USB_SWIPE_RIGHT_FRAC = 0.25f;
+int peekSwipeMaxX(const int screenW) { return static_cast<int>(screenW * PEEK_SWIPE_LEFT_FRAC); }
+int usbSwipeMinX(const int screenW) { return screenW - static_cast<int>(screenW * USB_SWIPE_RIGHT_FRAC); }
+// Whether the rightmost quarter is offered at all. Without USB mass storage
+// there is nothing to open, so nothing claims it and it stays Home.
+constexpr bool usbSwipeZoneActive() { return FREEINK_CAP_USB_MSC != 0; }
 }  // namespace
 
 bool MappedInputManager::hasTouch() const { return gpio.hasTouch(); }
@@ -363,16 +374,25 @@ MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int* startX, int* star
 }
 
 // Edge classification (which swipe counts as an edge gesture) lives in the
-// SDK; only the MEANING of each edge — back, menu, home, light panel, and the
-// home-key remap — is decided here.
-bool MappedInputManager::wasEdgeSwipe(const freeink::ui::ScreenEdge edge) const {
+// SDK; the MEANING of each edge is decided here — back, menu, home, light
+// panel, the home-key remap, and which zone ALONG the bottom edge a swipe
+// started in.
+// decodeSwipe() only READS the frame's touch state, so the three bottom-edge
+// predicates below may each call this in the same pass and all get the same
+// answer. Nothing here consumes the gesture -- rememberTouchHeldTime() is
+// idempotent within a frame -- which is what lets a zone decline and leave
+// the swipe intact for Home.
+bool MappedInputManager::wasEdgeSwipe(const freeink::ui::ScreenEdge edge, int* const startX) const {
   int sx = 0;
   int sy = 0;
   int ex = 0;
   int ey = 0;
   if (!decodeSwipe(sx, sy, ex, ey)) return false;
   const bool hit = fui::edgeSwipe(edge, sx, sy, ex, ey, renderer.getScreenWidth(), renderer.getScreenHeight());
-  if (hit) rememberTouchHeldTime();
+  if (hit) {
+    rememberTouchHeldTime();
+    if (startX) *startX = sx;
+  }
   return hit;
 }
 
@@ -405,6 +425,26 @@ bool MappedInputManager::wasMenuGesture() const { return wasTopEdgeDownSwipe(); 
 
 bool MappedInputManager::wasReaderMenuSwipeUp() const { return gpio.hasHomeKey() && wasBottomEdgeUpSwipe(); }
 
+bool MappedInputManager::wasStatusBarPeekSwipe() const {
+  // Home-key boards keep their bottom edge for the reader-menu swipe.
+  if (gpio.hasHomeKey()) return false;
+  int startX = 0;
+  if (!wasEdgeSwipe(fui::ScreenEdge::Bottom, &startX)) return false;
+  return startX <= peekSwipeMaxX(renderer.getScreenWidth());
+}
+
+bool MappedInputManager::wasUsbTransferSwipe() const {
+  // Nothing to open without mass storage; home-key boards keep their bottom
+  // edge for the reader-menu swipe.
+  if (!usbSwipeZoneActive() || gpio.hasHomeKey()) return false;
+  int startX = 0;
+  if (!wasEdgeSwipe(fui::ScreenEdge::Bottom, &startX)) return false;
+  return startX >= usbSwipeMinX(renderer.getScreenWidth());
+}
+
+// Unchanged by the zones above, and that is the point: this is the whole
+// bottom edge, for all of its consumers. The zones are offered to the reader
+// first and fall back here, so no part of the edge goes inert.
 bool MappedInputManager::wasHomeGesture() const {
   return gpio.hasHomeKey() ? homeAction == HomeButtonAction::Home : wasBottomEdgeUpSwipe();
 }

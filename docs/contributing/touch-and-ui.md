@@ -111,13 +111,29 @@ One exception to "always go through a host": `KeyboardEntryActivity` drives the 
 
 ## Global gestures: do not reimplement these
 
-Three gestures are handled once, for every screen. Activities must not add their own edge-swipe handling:
+These gestures are handled once, for every screen. Activities must not add their own edge-swipe handling:
 
 | Gesture | Trigger | Where it is handled |
 |---|---|---|
 | Back | Right-swipe starting in the left 25% of the screen | Folded into `Button::Back`, so the existing `wasPressed(Button::Back)` in your activity already fires |
 | Home | Up-swipe starting in the bottom 14% | `ActivityManager::loop()`; pops to Home (activities can override via `handleHomeGesture()`) |
 | Menu | Down-swipe starting in the top 14% | Activities that have a menu check `wasMenuGesture()` themselves (the reader does this) |
+
+On a board with no home key the bottom edge is **one** Home gesture that two
+callers may refine by where it started: `wasStatusBarPeekSwipe()` (left 25%) and
+`wasUsbTransferSwipe()` (right 25%). Both are answered in
+`EpubReaderActivity::handleHomeGesture()` and nowhere else, and both only ever
+*decline* back to Home, so no part of the edge is ever inert and no other screen
+has to know they exist. Use those predicates and `handleHomeGesture()`; do not add
+a new edge-swipe reader.
+
+Both zones live in the reader because that is where the device is when either is
+wanted, and because a cancel has to put the reader back on the page it was on. That
+is a product decision, not a constraint: `ActivityManager::loop()` can push a modal
+(it pushes `FrontlightPanelActivity`, and `ConfirmationActivity` exists for exactly
+this), and `FileBrowserActivity`, `SettingsActivity` and `LibraryListActivity` each
+own an `OptionPopup` already. If a zone is ever wanted on another screen, those are
+the two ways to ask there.
 
 Because the back gesture arrives as `Button::Back`, most button-era activities gain back-swipe support with zero changes.
 

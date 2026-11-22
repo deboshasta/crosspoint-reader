@@ -2286,6 +2286,34 @@ int GfxRenderer::drawScaledCodepoint(const int fontId, const uint32_t cp, const 
   return advance;
 }
 
+int GfxRenderer::getScaledTextWidth(const int fontId, const char* text, const EpdFontFamily::Style style,
+                                    const int scale256) const {
+  if (!text) return 0;
+  int width = 0;
+  const auto* cursor = reinterpret_cast<const unsigned char*>(text);
+  while (const uint32_t cp = utf8NextCodepoint(&cursor)) {
+    int32_t advanceFP = 0;
+    int top = 0;
+    if (!getCodepointMetrics(fontId, cp, style, advanceFP, top)) continue;
+    // The advance expression from drawScaledCodepoint, character for character.
+    // Both the integer divide and toPixel's round-to-nearest matter: folding
+    // them into one shift floors instead, and measures ~1px short per glyph.
+    width += fp4::toPixel(advanceFP * scale256 / 256);
+  }
+  return width;
+}
+
+int GfxRenderer::drawScaledText(const int fontId, const char* text, const EpdFontFamily::Style style, int x,
+                                const int baselineY, const int scale256) const {
+  if (!text) return 0;
+  const int startX = x;
+  const auto* cursor = reinterpret_cast<const unsigned char*>(text);
+  while (const uint32_t cp = utf8NextCodepoint(&cursor)) {
+    x += drawScaledCodepoint(fontId, cp, style, x, baselineY, scale256);
+  }
+  return x - startX;
+}
+
 int GfxRenderer::getFontAscenderSize(const int fontId) const {
   const auto fontIt = fontMap.find(fontId);
   if (fontIt == fontMap.end()) {

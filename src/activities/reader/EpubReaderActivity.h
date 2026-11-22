@@ -62,6 +62,27 @@ class EpubReaderActivity final : public ReaderActivity {
   unsigned long bookmarkMessageTime = 0UL;
   bool pendingReadFolderMove = false;
 
+  // ShowStatusBar home-button action: a 5 second look at battery, clock and
+  // book progress, drawn large over the bottom of the page.
+  //
+  // The flag means one thing: the band is in the framebuffer. Anything that
+  // erases it has to clear the flag, or a press inside the 5 seconds is swallowed
+  // as an extend that paints nothing and the expiry then re-renders a page that
+  // is already clean. renderBook() clears it right after clearScreen(), which is
+  // the moment the band stops existing -- and that runs on the RENDER task, hence
+  // atomic, as pageBufferStale is for the same reason. The timer is loop-only.
+  std::atomic<bool> statusBarPeekShown{false};
+  unsigned long statusBarPeekTime = 0UL;
+  // True when the band is up afterwards (painted now, or already up and
+  // extended). False means it declined and nothing was drawn, which is what
+  // lets the swipe fall back to Home instead of being swallowed.
+  bool beginStatusBarPeek();
+  void renderStatusBarPeek() const;
+  // Ask before USB transfer takes the memory card. Always true: the question
+  // is the claim, and declining the gesture here would send the swipe Home
+  // instead, which is not what the rightmost quarter means.
+  bool promptUsbTransfer();
+
   // Toolbar reader menu (SETTINGS.readerMenuStyle == READER_MENU_TOOLBAR): drawn
   // over the page instead of pushing the full-screen list menu. Select opens the
   // Toolbar; its tools open the Contents/Text/More bottom-sheet panels.
@@ -237,6 +258,11 @@ class EpubReaderActivity final : public ReaderActivity {
   // date unverified); OK exits, "Sync time" (when offered) verifies the
   // clock over Wi-Fi and reopens the book.
   OptionPopup loadFailurePopup;
+  // Modal asked by the rightmost-quarter bottom-edge swipe before entering USB
+  // Drive. Its own popup rather than a third use of loadFailurePopup, whose
+  // two existing jobs both end the activity -- this one has to be able to
+  // return to the page unchanged.
+  OptionPopup usbConfirmPopup;
   // Protection error captured by loadBook() for handleLoadFailure(); the
   // failed Epub itself does not outlive loadBook().
   std::string loadProtectionError;
@@ -258,6 +284,12 @@ class EpubReaderActivity final : public ReaderActivity {
                               bool allowFastInitialRefresh)
       : ReaderActivity("EpubReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh) {}
   ~EpubReaderActivity() override;
+  // The manager offers every Home gesture here before acting on it, and this
+  // refines the bottom edge: leftmost quarter = status bar peek, rightmost =
+  // USB transfer, anything else (or a zone that declines) stays Home. Public
+  // like its three siblings elsewhere (ClipSelectionActivity,
+  // EpubReaderMenuActivity, FrontlightPanelActivity).
+  bool handleHomeGesture() override;
 
   void loop() override;
   void render(RenderLock&& lock) override;

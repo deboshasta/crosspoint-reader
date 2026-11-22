@@ -6,9 +6,11 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalFrontlight.h>
 #include <HalGPIO.h>
+#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -732,6 +734,17 @@ void EpubReaderActivity::loop() {
     finish();
     return;
   }
+  // Modal in the same way: while the question is up nothing else in the reader
+  // may act on this frame. BELOW the !epub teardown on purpose:
+  // handleLoadFailure() leaves the activity alive expecting that line to finish()
+  // it once its own popup is dismissed, so an early return above it held a book
+  // that refused to open on screen. promptUsbTransfer() also declines while that
+  // popup is up, so this cannot be reached in that state anyway -- both, because
+  // the ordering is what is actually correct and the guard is what makes it moot.
+  if (usbConfirmPopup.isActive()) {
+    usbConfirmPopup.handleInput(mappedInput, [this] { requestUpdate(); });
+    return;
+  }
 
   rememberBookOnceRendered();
 
@@ -827,6 +840,11 @@ void EpubReaderActivity::loop() {
   if (showBookmarkMessage && (millis() - bookmarkMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
     showBookmarkMessage = false;
     requestUpdate();
+  }
+
+  if (statusBarPeekShown && (millis() - statusBarPeekTime) >= ReaderUtils::STATUS_BAR_PEEK_DURATION_MS) {
+    statusBarPeekShown = false;
+    requestUpdate();  // re-render the page without the band over it
   }
 
   if (showDictionaryMessage && (millis() - dictionaryMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
@@ -983,6 +1001,9 @@ void EpubReaderActivity::loop() {
         return;
       case HomeButtonAction::CreateClipping:
         startClipSelection();
+        return;
+      case HomeButtonAction::ShowStatusBar:
+        beginStatusBarPeek();
         return;
       case HomeButtonAction::ReaderMenu:
         if (usesToolbarMenu() && section)
@@ -1691,6 +1712,11 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     loadFailurePopup.processRender(renderer, mappedInput);
     return;
   }
+  if (usbConfirmPopup.isActive()) {
+    renderer.clearScreen();
+    usbConfirmPopup.processRender(renderer, mappedInput);
+    return;
+  }
   ReaderActivity::render(std::move(lock));
 }
 
@@ -1996,6 +2022,10 @@ void EpubReaderActivity::renderBook() {
   applyDeferredReposition();
 
   renderer.clearScreen();
+  // The ShowStatusBar band is gone with it. Clearing the flag HERE rather than
+  // beside each pageBufferStale write below covers all three exits from this
+  // function with one write, at the one moment the band provably stops existing.
+  statusBarPeekShown = false;
 
   if (section->pageCount == 0) {
     LOG_DBG("ERS", "No pages to render");
@@ -2598,6 +2628,214 @@ void EpubReaderActivity::renderStatusBar() const {
                     section ? section->isBuilding() : false);
 }
 
+// The ShowStatusBar peek draws its own band and fields rather than calling
+// GUI.drawStatusBar(): that paints the configured bar, at the configured size,
+// into space the page layout reserved for it. This is a different object, over a
+// page that reserved nothing -- hence clearing the band first, since the page's
+// own text runs through it. BoardConfig::statusBarOffsetY is deliberately NOT
+// applied: it lowers the configured bottom bar, and this band is bottom-aligned
+// in its own right. On EEGO A4, the one board that sets it, the two therefore sit
+// 6px apart.
+void EpubReaderActivity::renderStatusBarPeek() const {
+  // 2.25x the font the status bar itself uses. Chosen here, not measured on
+  // hardware: it wants a look on the device before it is called final. drawScaledCodepoint() resamples the glyph
+  // bitmap, so no larger face has to be loaded or shipped; the cost is soft
+  // outlines, and less of it the lower this goes.
+  //
+  // Held as 8.8 fixed point rather than an integer multiplier so it can take a
+  // fractional step like this one. Every field width, the band height and the
+  // baseline derive from it, so it stays the only number to change.
+  constexpr int PEEK_SCALE256 = 576;  // 2.25 * 256
+  constexpr int PEEK_PADDING = 6;
+
+  char battery[8];
+  snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
+
+  // Always 12-hour h:mm with AM/PM, deliberately not SETTINGS.clockFormat, whose
+  // default is 24-hour -- so for most readers this band and the configured status
+  // bar show the same minute in two different formats. A board with no RTC leaves
+  // the middle third blank rather than showing a placeholder.
+  char clock[12] = "";
+  const bool haveClock = halClock.isAvailable() && halClock.formatTime(clock, sizeof(clock), true);
+
+  const int currentPage = section ? section->currentPage + 1 : 1;
+  const float pageCount = section ? section->estimatedTotalPages() : 1;
+  const float chapterProgress = pageCount > 0 ? static_cast<float>(currentPage) / pageCount : 0.0f;
+  const float bookProgress = epub ? epub->calculateProgress(currentSpineIndex, chapterProgress) * 100.0f : 0.0f;
+  char progress[8];
+  snprintf(progress, sizeof(progress), "%d%%", clampPercent(static_cast<int>(bookProgress + 0.5f)));
+
+  int marginTop, marginRight, marginBottom, marginLeft;
+  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
+
+  const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID) * PEEK_SCALE256 / 256;
+  int bandY = renderer.getScreenHeight() - marginBottom - lineHeight - PEEK_PADDING * 2;
+  if (bandY < marginTop) bandY = marginTop;
+  const int bandHeight = renderer.getScreenHeight() - marginBottom - bandY;
+  if (bandHeight <= 0) return;
+  renderer.fillRect(0, bandY, renderer.getScreenWidth(), bandHeight, false);
+
+  const int baseline = bandY + PEEK_PADDING + renderer.getFontAscenderSize(SMALL_FONT_ID) * PEEK_SCALE256 / 256;
+
+  // Keep the side fields out of a rounded corner, as drawStatusBar does.
+  const int corner = BoardConfig::ACTIVE.bottomCornerRadius != 0 ? BoardConfig::ACTIVE.bottomCornerRadius
+                                                                 : BoardConfig::ACTIVE.cornerRadius;
+  const int leftX = std::max(marginLeft, corner) + PEEK_PADDING;
+  const int rightEdge = renderer.getScreenWidth() - std::max(marginRight, corner) - PEEK_PADDING;
+
+  renderer.drawScaledText(SMALL_FONT_ID, battery, EpdFontFamily::REGULAR, leftX, baseline, PEEK_SCALE256);
+  if (haveClock) {
+    const int clockWidth = renderer.getScaledTextWidth(SMALL_FONT_ID, clock, EpdFontFamily::REGULAR, PEEK_SCALE256);
+    renderer.drawScaledText(SMALL_FONT_ID, clock, EpdFontFamily::REGULAR, (renderer.getScreenWidth() - clockWidth) / 2,
+                            baseline, PEEK_SCALE256);
+  }
+  const int progressWidth = renderer.getScaledTextWidth(SMALL_FONT_ID, progress, EpdFontFamily::REGULAR, PEEK_SCALE256);
+  renderer.drawScaledText(SMALL_FONT_ID, progress, EpdFontFamily::REGULAR, rightEdge - progressWidth, baseline,
+                          PEEK_SCALE256);
+}
+
+// Refine the bottom edge, or decline and let the manager take the swipe as
+// Home -- which is what the whole edge did before either zone existed, so
+// declining costs the user nothing. The two zones cannot both match: one
+// tests the leftmost quarter of the start x and the other the rightmost.
+bool EpubReaderActivity::handleHomeGesture() {
+  if (mappedInput.wasUsbTransferSwipe()) return promptUsbTransfer();
+  if (!mappedInput.wasStatusBarPeekSwipe()) return false;
+  if (!beginStatusBarPeek()) return false;
+  // Only after it provably painted: a buzz for nothing reads as a dropped tap.
+  haptic_feedback::touchAction();
+  return true;
+}
+
+bool EpubReaderActivity::promptUsbTransfer() {
+  // DECLINE rather than claim a gesture that cannot be honoured, so the manager
+  // takes the swipe as Home -- which is what this quarter of the edge did before
+  // either zone existed. The same discipline as beginStatusBarPeek() below, and
+  // it is not defensive: each of these is reachable and each fails differently.
+  //
+  //  - loadFailurePopup owns both loop() and render() ahead of us, so a question
+  //    raised under it is never drawn and never fed input: the user would get a
+  //    buzz, no dialog, and a corner of the edge that had stopped going Home.
+  //  - At the end of the book ReaderActivity::render() takes its own branch and
+  //    never calls renderBook(), so the cadence set below is never consumed AND
+  //    pageBufferStale LATCHES true, which silently refuses every later peek for
+  //    the rest of that state. Documented at length in beginStatusBarPeek(); this
+  //    is that trap, thirty lines earlier.
+  //  - With a sheet open, closeOverlayToPage() restores from overlayPageStored
+  //    rather than from pageBufferStale, so it would put back a snapshot this
+  //    dialog has already painted over.
+  //  - Re-showing while it is up re-runs activate(), resetting the highlight to
+  //    Cancel under the user's finger and swapping the callback.
+  if (loadFailurePopup.isActive() || usbConfirmPopup.isActive()) return false;
+  if (overlay != Overlay::None || isAtEndOfBook() || !epub || !section) return false;
+
+  mappedInput.resetHomeButtonInput();
+  // Cancel FIRST and preselected, matching all eight other confirmations in this
+  // codebase (ConfirmationActivity, ClearCache, the bookmark/clipping deletes,
+  // OTA, the plugin prompts). The affirmative option names the destination the
+  // way those do (Clear, Delete, Update), so the two buttons read as the choice
+  // rather than as a generic yes/no -- and it agrees with the dialog's title.
+  const char* options[2] = {I18N.get(StrId::STR_CANCEL), I18N.get(StrId::STR_USB_DRIVE)};
+  usbConfirmPopup.showMessage(I18N.get(StrId::STR_USB_DRIVE), I18N.get(StrId::STR_USB_DRIVE_SWIPE_CONFIRM),
+                              options, 2, 0, [this](const int index) {
+                                // goToUsbDrive() self-guards on FREEINK_CAP_USB_MSC and
+                                // defers through replaceActivity(), so onExit() flushes the
+                                // session and APP_STATE before UsbDriveActivity::onEnter()
+                                // unmounts the card. The reading POSITION is already durable
+                                // either way: renderBook() saves it on every page render.
+                                if (index == 1) activityManager.goToUsbDrive();
+                              });
+  // The dialog clears the screen, so the page must be re-rendered whichever way
+  // it closes -- and Back and a tap outside both dismiss WITHOUT calling the
+  // callback, so this cannot live in there.
+  //
+  // Under the render lock because pagesUntilFullRefresh is a plain int that the
+  // render task read-modify-writes in displayWithRefreshCycle(), on the other
+  // core: an unlocked write is simply lost, taking the ghost cleanup with it.
+  // handleForcedRefresh() locks the identical write for the identical reason.
+  // (showBuildPopup() does not, but it runs ON the render task, so it is safe by
+  // affinity rather than by precedent.)
+  {
+    RenderLock lock;
+    pagesUntilFullRefresh = 1;  // yields a HALF refresh on the way back out
+    pageBufferStale = true;
+  }
+  // The dialog's own paint is OptionPopup's bare displayBuffer(), i.e. FAST, over
+  // a full page of body text -- the worst case for residue. Hand that one push a
+  // HALF; the override is one-shot and clears itself.
+  renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+  haptic_feedback::touchAction();
+  requestUpdate();
+  return true;
+}
+
+bool EpubReaderActivity::beginStatusBarPeek() {
+  // Above the guard on purpose: an extend means the band is ALREADY up, so
+  // there is nothing to paint over and none of the conditions below can
+  // forbid it.
+  if (statusBarPeekShown) {
+    statusBarPeekTime = millis();  // a second press while it is up just extends it
+    mappedInput.resetHomeButtonInput();
+    return true;
+  }
+  // Only peek over a page that is actually on screen: the band goes straight into
+  // the framebuffer, so with a sheet open or no section there is nothing clean to
+  // paint over. Note this does NOT catch a render already QUEUED -- pageBufferStale
+  // is about framebuffer contents, and ActivityManager::requestedUpdate is not
+  // reachable from here -- so a peek fired in the same pass as a page turn or a
+  // message expiry can be wiped before its 5 seconds are up. renderBook() clearing
+  // the flag is what keeps that merely invisible instead of also stranding the
+  // timer into a pointless page re-render.
+  //
+  // isAtEndOfBook() is the broad test on purpose, not endOfBookMenuActive():
+  // render() dispatches on the broad one, that path never calls renderBook(),
+  // and its bare displayBuffer() is a FAST refresh that ignores
+  // pagesUntilFullRefresh -- so a band painted there is erased differentially
+  // AND leaves pageBufferStale set for the rest of the state, silently killing
+  // every later peek. endOfBookMenuActive() is also false when
+  // EndOfBookOptions failed to allocate, which is exactly when we still must
+  // not paint.
+  // DECIDE and paint under ONE lock, and take it before testing anything.
+  // renderBook() clears statusBarPeekShown and consumes pagesUntilFullRefresh on
+  // the render task, so setting them before acquiring let a page render that
+  // finished while this blocked clear the flag out from under a band this then
+  // painted: band on the panel, flag false, so the 5s expiry never fires and it
+  // stays until the next page turn -- and pageBufferStale now true, so the next
+  // swipe is DECLINED and goes Home, closing the book. Holding the lock across
+  // the tests costs the same block the old order already paid, just earlier.
+  RenderLock lock;  // the render task shares the framebuffer
+  if (overlay != Overlay::None || isAtEndOfBook() || !section || pageBufferStale) return false;
+  // Either modal owns the whole screen -- both clearScreen() before drawing --
+  // so a band painted under one is invisible and would strand the timer.
+  if (loadFailurePopup.isActive() || usbConfirmPopup.isActive()) return false;
+  // Only now that it will paint. This does NOT consume the swipe decode -- it
+  // clears the home-key and left-side decoders -- so it cannot take the gesture
+  // away from the Home fallback. It earns its place via this function's OTHER
+  // caller, loop()'s HomeButtonAction::ShowStatusBar case on home-key boards.
+  mappedInput.resetHomeButtonInput();
+  statusBarPeekShown = true;
+  statusBarPeekTime = millis();
+  // 2.25x glyphs (PEEK_SCALE256) are large areas of solid black, which is the
+  // worst case for the differential waveform that would otherwise erase them: a
+  // peek's two refreshes are invisible to the page-counted refresh cadence, so
+  // without this the band can ghost until the next scheduled full refresh -- up
+  // to 15 page turns at the default. Forcing the cadence makes the exit render a
+  // HALF that clears it. Same move as closeOverlayToPage(), for the same reason.
+  pagesUntilFullRefresh = 1;
+
+  // Paint onto the page already in the framebuffer and push one refresh --
+  // openOverlay()'s reasoning: requestUpdate() would re-render the whole page
+  // first, which is the slow part and buys nothing for a band at the bottom.
+  settleOverlayRefresh();
+  renderStatusBarPeek();
+  // The framebuffer no longer holds the clean page, so openOverlay() must
+  // re-render rather than snapshot this frame and restore a stale band when the
+  // sheet closes. renderBook() clears it again.
+  pageBufferStale = true;
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Toolbar reader menu
 // ---------------------------------------------------------------------------
@@ -2730,6 +2968,9 @@ void EpubReaderActivity::settleOverlayRefresh() {
 
 void EpubReaderActivity::openOverlay(Overlay target) {
   mappedInput.resetHomeButtonInput();
+  // A sheet supersedes the peek; without this its expiry would fire a page
+  // re-render out from under the open sheet.
+  statusBarPeekShown = false;
   const Overlay previous = overlay;
   overlay = target;
   if (!toolbarUi) toolbarUi = std::make_unique<ReaderToolbarUi>(renderer);

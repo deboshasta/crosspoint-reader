@@ -249,6 +249,9 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "In Reader" - Show battery percentage everywhere except in reading mode
   - "Always" - Always hide battery percentage
 
+  This setting governs the status bar only. The "Show Status Bar" home button action always shows the battery
+  percentage.
+
 - **Refresh Frequency**: Set how often the screen does a full refresh while reading to reduce ghosting; options are every 1, 5, 10, 15, or 30 pages.
 
 - **UI Theme**: Set which UI theme to use:
@@ -310,7 +313,9 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 
 - **Remap Front Buttons**: A menu for customising the function of each bottom edge button.
 
-- **Home Button Gestures**: A menu assigning an action to each of the three home key gestures: **Tap** (default Home), **Double Tap** (default Toggle Frontlight) and **Long Press** (default Reader Menu). Any of the available actions can be put on any of the three, including "Sleep", which puts the device to sleep. Unlike the side button settings below, these apply **everywhere**, not only while reading.
+- **Home Button Gestures**: A menu assigning an action to each of the three home key gestures: **Tap** (default Home), **Double Tap** (default Toggle Frontlight) and **Long Press** (default Reader Menu). Any of the available actions can be put on any of the three, including "Sleep", which puts the device to sleep, and "Show Status Bar", which shows the battery percentage, the clock and how far through the book you are, at over twice the usual size, across the bottom of the page for 5 seconds and then clears it. Pressing again within those 5 seconds extends them. Three things to know about it: it shows exactly those three readings and nothing else, whatever the **Status Bar** and **Hide Battery %** settings are set to show or hide; its clock is always 12-hour with am/pm, even if **Clock Format** is set to 24-hour; and it works **only while you are reading a book**. That last point is not specific to it - of the actions on this list, "Home", "Refresh", "Toggle Frontlight" and "Sleep" work anywhere, and the reading ones do nothing elsewhere.
+
+  Devices with no home key do not show this menu at all. They reach the same status bar reading, and USB Drive, by swiping up from the bottom edge of the screen while reading. See **[System Navigation](#system-navigation)**.
 
 - **Left Side Button (Reader)** and **Right Side Button (Reader)**: Set what each side button does while reading, independently of the other: "Prev", "Next", "Disabled" or "Sleep". The defaults are Prev on the left and Next on the right, and both buttons may be given the same action. "Left" and "Right" mean the sides as you are holding the device, so they follow the reading orientation. These settings apply only while reading: elsewhere the side buttons always move through lists, so a button set to "Disabled" or "Sleep" still navigates menus, the clippings list and selection.
 
@@ -683,6 +688,10 @@ See [docs/dictionary.md](docs/dictionary.md) for supported formats, setup, and w
 * **Return to Browse Files:** Press and hold the **Back** button to close the book and return to the **[Browse Files](#33-browse-files-screen)** screen.
 * **Reader Menu:** Press **Confirm** to open the **[Reader Menu](#5-reader-menu)**, which includes chapter navigation, reading options, and more.
 * **Long-press Confirm (configurable):** Holding **Confirm** runs the function chosen by the **Long-press Menu** setting in **[Controls Settings](#363-controls)** — including bookmarks, KOReader Sync, dictionary lookup, or clipping selection. A short press always opens the Reader Menu.
+* **Bottom-edge swipes (devices with no home key):** A swipe up from the bottom edge of the screen closes the book and returns to **[Home](#31-home-screen)**, which is what the whole edge does. Two parts of it offer something else first, decided by where your swipe **starts**.
+    * **Leftmost quarter:** Shows the battery percentage, the clock and how far through the book you are, at over twice the usual size, across the bottom of the page for 5 seconds. Swiping again within those 5 seconds extends them. It shows exactly those three readings whatever your status bar settings say, and its clock is always 12-hour. This is the same reading that devices **with** a home key can put on a home key gesture with the "Show Status Bar" action in **[Controls Settings](#363-controls)**.
+    * **Rightmost quarter:** Offers **[USB Drive](#35-file-transfer-screen)**, so you can plug the device into a computer and copy books across without going through the File Transfer screen. It asks first, and **Cancel** is the option already selected, so a stray swipe costs you nothing. Saying yes hands the SD card to the computer, so the device closes the book and cannot read one until you are finished; your place is saved first. Leaving USB Drive restarts the device, including if you go straight back out of it or never plug the cable in, and that restart is why it asks. Built only into devices that support USB Drive at all.
+    * Anywhere else along that edge the swipe goes Home. Both quarters work **only while you are reading a book**, so on Home and in the menus the whole edge is plain Home. If a quarter cannot do its job at that moment, for example with a Reader Menu panel open or at the end of the book, the swipe goes Home instead of doing nothing.
 
 ### Supported Languages
 

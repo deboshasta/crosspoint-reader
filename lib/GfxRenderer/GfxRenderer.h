@@ -357,6 +357,16 @@ class GfxRenderer {
                           int scale256) const;
   // Unscaled metrics for laying out drawScaledCodepoint: advance (12.4 fixed point) and top bearing.
   bool getCodepointMetrics(int fontId, uint32_t cp, EpdFontFamily::Style style, int32_t& advanceFP, int& top) const;
+  // Width of `text` exactly as drawScaledText() lays it out, for centring and
+  // right-aligning scaled runs. NOT getTextWidth() * scale: that applies kerning
+  // and this path does not, and it rounds once rather than per glyph.
+  int getScaledTextWidth(int fontId, const char* text, EpdFontFamily::Style style, int scale256) const;
+  // A whole UTF-8 run through drawScaledCodepoint, advancing as it goes. Lives
+  // here beside that primitive and getScaledTextWidth deliberately: measuring in
+  // one translation unit and drawing in another is what let the two round
+  // differently and put a right-aligned field a few pixels past its edge.
+  int drawScaledText(int fontId, const char* text, EpdFontFamily::Style style, int x, int baselineY,
+                     int scale256) const;
   int getSpaceWidth(int fontId, EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
   /// Returns the total inter-word advance: fp4::toPixel(spaceAdvance + kern(leftCp,' ') + kern(' ',rightCp)).
   /// Using a single snap avoids the +/-1 px rounding error that arises when space advance and kern are

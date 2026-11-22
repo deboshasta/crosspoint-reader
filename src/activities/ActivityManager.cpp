@@ -117,6 +117,12 @@ void ActivityManager::loop() {
   }
 
   if (currentActivity) {
+    // Both bottom-edge zones arrive here as a Home gesture and are claimed by
+    // the screen, not by this loop: wasHomeGesture() is the whole edge, and a
+    // screen that wants a quarter of it refines that in handleHomeGesture()
+    // (EpubReaderActivity does, for the status bar peek and USB transfer). A
+    // quarter nobody claims therefore still goes Home, so no part of the edge
+    // can become a dead strip.
     if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
       if (currentActivity->handleHomeGesture()) {
         return;

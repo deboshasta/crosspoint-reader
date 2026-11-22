@@ -112,9 +112,27 @@ class MappedInputManager {
   // page turns (reader) can exclude it from a plain SwipeDir::Right.
   bool wasBackGesture() const;
   // Home-key boards use a short Home-key tap to exit; their bottom-edge swipe
-  // is intentionally unused. Other boards retain the bottom-edge Home gesture.
-  // The reader menu remains on its existing top-edge gesture and middle tap.
+  // is the opt-in reader-menu gesture (wasReaderMenuSwipeUp). Other boards use
+  // the WHOLE bottom edge for Home, and the two tests below only ever REFINE
+  // that: each reports that a swipe started in its quarter, and a caller that
+  // declines leaves the swipe as Home. Deliberate -- this predicate has
+  // several consumers, so a quarter no screen claims has to keep going Home
+  // rather than become a dead strip of the edge.
   bool wasHomeGesture() const;
+  // Did a bottom-edge up swipe start in the leftmost quarter? Boards with no
+  // home key only: there the Home Button settings rows are not emitted, so
+  // this is the only route to the status bar reading. Answered by
+  // EpubReaderActivity::handleHomeGesture(), which declines when it cannot
+  // paint, so Home still runs.
+  bool wasStatusBarPeekSwipe() const;
+  // Did a bottom-edge up swipe start in the rightmost quarter? Same board
+  // gate, and false on builds with no USB mass storage, where nothing could
+  // claim it. Answered by EpubReaderActivity::handleHomeGesture() and nowhere
+  // else: entering USB Drive unmounts the SD card and leaving it reboots, so
+  // it asks first, and the reader is the only screen that can both ask and
+  // put the reader back where it was on a cancel. Every other screen leaves
+  // this quarter as plain Home.
+  bool wasUsbTransferSwipe() const;
   // Configured one-frame action, independent of the gesture that triggered it.
   HomeButtonAction homeButtonAction() const { return homeAction; }
   void resetHomeButtonInput() const {
@@ -171,8 +189,10 @@ class MappedInputManager {
   uint8_t leftSideButton() const;
   uint8_t rightSideButton() const;
   // SDK edge classification (fui::edgeSwipe) + the shared decode/held-time
-  // bookkeeping; the wrappers below give each edge its board meaning.
-  bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
+  // bookkeeping; the wrappers below give each edge its board meaning. startX
+  // optionally reports where the swipe began, for callers that divide one edge
+  // into zones; same spelling as wasSwipe() above.
+  bool wasEdgeSwipe(freeink::ui::ScreenEdge edge, int* startX = nullptr) const;
   bool wasTopEdgeDownSwipe() const;
   bool wasBottomEdgeUpSwipe() const;
   // Fetch the pending swipe (if any) and map both endpoints to logical screen coords
