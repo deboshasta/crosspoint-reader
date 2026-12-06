@@ -90,6 +90,16 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 75
+
+Version 75 keeps the binary layout and rebuilds completed and partial sections.
+Horizontal margins and padding from the book's own CSS are no longer applied, so
+every block starts at the reader's page margin: a blockquote under `body
+{ margin: 0 5% }` no longer sits in a narrow strip. Stored line breaks and word
+positions change for any section whose CSS set a left or right inset. Vertical
+margins, text-indent and table column placement are unaffected. Book metadata
+and saved progress are kept.
+
 ### Version 74
 
 Version 74 keeps the binary layout and rebuilds completed and partial sections.

@@ -9,12 +9,6 @@
  * BlockStyle - Block-level styling properties
  */
 struct BlockStyle {
-  // Upper bound (in em) for any single side's horizontal margin or padding.
-  // Some EPUBs apply huge em-based insets to chapter-opener classes; without a
-  // cap, effectiveWidth collapses to 1-2 words per line and justification dumps
-  // the remaining space into a single gap.
-  static constexpr float MAX_HORIZONTAL_INSET_EM = 2.0f;
-
   CssTextAlign alignment = CssTextAlign::Justify;
 
   // Extra pixels between glyphs during layout and drawing.
@@ -129,17 +123,32 @@ struct BlockStyle {
                                  const uint16_t viewportWidth = 0) {
     BlockStyle blockStyle;
     const float vw = viewportWidth;
-    const auto maxHorizontalInsetPx = static_cast<int16_t>(emSize * MAX_HORIZONTAL_INSET_EM);
     // Resolve all CssLength values to pixels using the current font's em size and viewport width
     blockStyle.marginTop = cssStyle.marginTop.toPixelsInt16(emSize, vw);
     blockStyle.marginBottom = cssStyle.marginBottom.toPixelsInt16(emSize, vw);
-    blockStyle.marginLeft = std::min(cssStyle.marginLeft.toPixelsInt16(emSize, vw), maxHorizontalInsetPx);
-    blockStyle.marginRight = std::min(cssStyle.marginRight.toPixelsInt16(emSize, vw), maxHorizontalInsetPx);
 
     blockStyle.paddingTop = cssStyle.paddingTop.toPixelsInt16(emSize, vw);
     blockStyle.paddingBottom = cssStyle.paddingBottom.toPixelsInt16(emSize, vw);
-    blockStyle.paddingLeft = std::min(cssStyle.paddingLeft.toPixelsInt16(emSize, vw), maxHorizontalInsetPx);
-    blockStyle.paddingRight = std::min(cssStyle.paddingRight.toPixelsInt16(emSize, vw), maxHorizontalInsetPx);
+
+    // The book's horizontal margins and padding are dropped. The reader owns the
+    // page box, and stacking the book's own insets on top of it collapses the text
+    // column: in Make Time, `body { margin: 0 5% }` and `blockquote { margin: 1em
+    // 2em }` come to 4em a side, which leaves a strip a couple of words wide. The
+    // insets are em-based, so it worsens at larger reader font sizes.
+    //
+    // Capping each element cannot fix that, which is what the 2em cap here used to
+    // try: getCombinedBlockStyle() sums parent and child on the horizontal axis, so
+    // nesting accumulates without limit however tight the per-element bound is.
+    //
+    // Only this axis goes; vertical margins are untouched, and so is text-indent,
+    // which is a first-line indent rather than a page inset. Zeroing HERE rather
+    // than in leftInset()/rightInset() is load-bearing: the table writer assigns
+    // marginLeft directly after this call to place each column, so zeroing at the
+    // accessor would collapse every table onto column 0.
+    blockStyle.marginLeft = 0;
+    blockStyle.marginRight = 0;
+    blockStyle.paddingLeft = 0;
+    blockStyle.paddingRight = 0;
 
     // For textIndent: if it's a percentage we can't resolve (no viewport width),
     // leave textIndentDefined=false so the space-width fallback in resolveFirstLineIndent() is used
