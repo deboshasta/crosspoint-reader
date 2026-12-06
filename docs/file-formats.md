@@ -90,6 +90,14 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 74
+
+Version 74 keeps the binary layout and rebuilds completed and partial sections.
+The built-in Noto Sans family adds 20, 22 and 24 pt, so scaled text now picks a
+nearer size: a 2em heading over a 14 pt body lays out at 24 pt instead of 18 pt,
+and a 1.5em heading at 20 pt. Cached line breaks and word positions change for
+any section containing scaled text. Book metadata and saved progress are kept.
+
 ### Version 73
 
 Version 73 keeps the binary layout and rebuilds completed and partial sections.

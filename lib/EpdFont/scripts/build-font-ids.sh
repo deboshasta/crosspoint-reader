@@ -44,6 +44,33 @@ ruby -rdigest -e 'puts [
 ].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
 ))"
 
+echo "#define NOTOSANS_20_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./notosans_20_regular.h",
+  "./notosans_20_bold.h",
+  "./notosans_20_bolditalic.h",
+  "./notosans_20_italic.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
+echo "#define NOTOSANS_22_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./notosans_22_regular.h",
+  "./notosans_22_bold.h",
+  "./notosans_22_bolditalic.h",
+  "./notosans_22_italic.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
+echo "#define NOTOSANS_24_FONT_ID ($(
+ruby -rdigest -e 'puts [
+  "./notosans_24_regular.h",
+  "./notosans_24_bold.h",
+  "./notosans_24_bolditalic.h",
+  "./notosans_24_italic.h",
+].map{|f| Digest::SHA256.hexdigest(File.read(f)).to_i(16) }.sum % (2 ** 32) - (2 ** 31)'
+))"
+
 echo "#define UI_10_FONT_ID ($(
 ruby -rdigest -e 'puts [
   "./ubuntu_10_regular.h",
@@ -69,6 +96,9 @@ FONT_ID_NAMES=(
   NOTOSANS_14_FONT_ID
   NOTOSANS_16_FONT_ID
   NOTOSANS_18_FONT_ID
+  NOTOSANS_20_FONT_ID
+  NOTOSANS_22_FONT_ID
+  NOTOSANS_24_FONT_ID
   UI_10_FONT_ID
   UI_12_FONT_ID
   SMALL_FONT_ID

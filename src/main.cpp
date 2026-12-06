@@ -110,6 +110,24 @@ EpdFont notosans18ItalicFont(&notosans_18_italic);
 EpdFont notosans18BoldItalicFont(&notosans_18_bolditalic);
 EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFont, &notosans18ItalicFont,
                                    &notosans18BoldItalicFont);
+EpdFont notosans20RegularFont(&notosans_20_regular);
+EpdFont notosans20BoldFont(&notosans_20_bold);
+EpdFont notosans20ItalicFont(&notosans_20_italic);
+EpdFont notosans20BoldItalicFont(&notosans_20_bolditalic);
+EpdFontFamily notosans20FontFamily(20, &notosans20RegularFont, &notosans20BoldFont, &notosans20ItalicFont,
+                                   &notosans20BoldItalicFont);
+EpdFont notosans22RegularFont(&notosans_22_regular);
+EpdFont notosans22BoldFont(&notosans_22_bold);
+EpdFont notosans22ItalicFont(&notosans_22_italic);
+EpdFont notosans22BoldItalicFont(&notosans_22_bolditalic);
+EpdFontFamily notosans22FontFamily(22, &notosans22RegularFont, &notosans22BoldFont, &notosans22ItalicFont,
+                                   &notosans22BoldItalicFont);
+EpdFont notosans24RegularFont(&notosans_24_regular);
+EpdFont notosans24BoldFont(&notosans_24_bold);
+EpdFont notosans24ItalicFont(&notosans_24_italic);
+EpdFont notosans24BoldItalicFont(&notosans_24_bolditalic);
+EpdFontFamily notosans24FontFamily(24, &notosans24RegularFont, &notosans24BoldFont, &notosans24ItalicFont,
+                                   &notosans24BoldItalicFont);
 
 #endif  // OMIT_FONTS
 
@@ -566,6 +584,9 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(NOTOSANS_12_FONT_ID, notosans12FontFamily);
   renderer.insertFont(NOTOSANS_16_FONT_ID, notosans16FontFamily);
   renderer.insertFont(NOTOSANS_18_FONT_ID, notosans18FontFamily);
+  renderer.insertFont(NOTOSANS_20_FONT_ID, notosans20FontFamily);
+  renderer.insertFont(NOTOSANS_22_FONT_ID, notosans22FontFamily);
+  renderer.insertFont(NOTOSANS_24_FONT_ID, notosans24FontFamily);
 #endif  // OMIT_FONTS
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);

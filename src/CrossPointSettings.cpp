@@ -439,6 +439,12 @@ int CrossPointSettings::getReaderFontId() const {
       return NOTOSANS_16_FONT_ID;
     case 18:
       return NOTOSANS_18_FONT_ID;
+    case 20:
+      return NOTOSANS_20_FONT_ID;
+    case 22:
+      return NOTOSANS_22_FONT_ID;
+    case 24:
+      return NOTOSANS_24_FONT_ID;
     case 14:
     default:
       return NOTOSANS_14_FONT_ID;
