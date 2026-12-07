@@ -744,10 +744,19 @@ void setup() {
 
   switch (wakeupReason) {
     case HalGPIO::WakeupReason::PowerButton:
-      // With Short Power Button Press = Sleep, a single click wakes on any
-      // device; otherwise the button must still be held (ghost-wake debounce).
+      // The button must still be held for a wake to stand (ghost-wake debounce:
+      // the wake line can pulse on its own, and a boot that then stays up drains
+      // the battery in a bag). Two settings opt out. Short Power Button Click =
+      // Sleep, where the button is already a tap control; and Short Click Wakes
+      // From Sleep, which buys a click wake without changing what a click does
+      // awake -- the reason it is its own setting rather than another shortPwrBtn
+      // value, since those are mutually exclusive and the awake action (Previous
+      // Page, Refresh, Confirm...) has to survive. The click that wakes cannot
+      // also fire that action: wakePowerReleasePending, set just below, swallows
+      // the one release that ends a wake gesture.
       // Picco: plugging in USB pulses the wake line; power on, as stock does.
-      if (!wakeHoldVerified && SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP &&
+      if (!wakeHoldVerified && !SETTINGS.shortClickWakes &&
+          SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP &&
           !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
         Storage.prepareForDeepSleep();

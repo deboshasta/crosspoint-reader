@@ -273,11 +273,11 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Noto Sans" (default) - Google's sans-serif font
   - Installed SD card families
 
-- **Reader Font Size**: Choose a point size. Built-in and direct TTF/OTF/TTC fonts offer 12, 14, 16, and 18 pt. A `.cpfont` family offers the sizes installed for that family.
+- **Reader Font Size**: Choose a point size. Built-in fonts offer 12, 14, 16, 18, 20, 22, and 24 pt. Direct TTF/OTF/TTC fonts offer every whole size from 8 to 22 pt. A `.cpfont` family offers the sizes installed for that family.
 
 - **Reader Line Spacing**: Space added between lines, as a percentage of font size: 0%, +10%, +20% (default), +30%, +45%, +60%, or +75%.
 
-- **Reader Screen Margin**: Controls the screen margins in Reading Mode between 5 and 40 pixels in 5-pixel increments.
+- **Reader Screen Margin**: Controls the screen margins in Reading Mode between 5 and 40 pixels in 5-pixel increments. This is the only horizontal inset: a book's own left and right margins and padding are not applied, so text always starts at this margin. Vertical spacing and first-line indents still come from the book.
 
 - **Reader Paragraph Alignment**: Set the alignment of paragraphs; options are "Justified" (default), "Left", "Center", or "Right".
 
@@ -340,6 +340,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Previous Page" - A short press in reading mode turns to the previous page; a long press turns the device off
   - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
+- **Short Click Wakes From Sleep**: Off by default, where waking the device needs the power button held for a moment. Turn it on and a short click wakes it, while a click with the device awake still does whatever **Short Power Button Click** says. "Sleep" already wakes on a short click, so this adds nothing there. The held press is also what tells a real press from the wake line pulsing on its own, so with this on, a button knocked in a bag can wake the device and leave it on.
 - **Quick return from links**: Controls whether a short press of the power button acts as Back after following a link or footnote.
 
 #### 3.6.4 System

@@ -199,6 +199,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     emit(SettingInfo::Toggle(StrId::STR_DBL_CLICK_PWR_LIGHT, &CrossPointSettings::doubleClickPwrLight,
                              "doubleClickPwrLight", StrId::STR_CAT_CONTROLS));
   emit(buildShortPowerButtonSetting());
+  // Sits next to the action it qualifies. Emitted on every board so the key is
+  // always persisted; it is inert wherever verifyPowerButtonWakeup() has nothing
+  // to verify (Paper Mono, M5Paper v1.1, no power pin), and a filter here would
+  // be a second copy of that function's board list.
+  emit(SettingInfo::Toggle(StrId::STR_SHORT_CLICK_WAKES, &CrossPointSettings::shortClickWakes, "shortClickWakes",
+                           StrId::STR_CAT_CONTROLS));
   // Always persisted; getSettingsList() hides it when the IMU probe fails.
   emit(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,
                          {StrId::STR_STATE_OFF, StrId::STR_NORMAL, StrId::STR_INVERTED}, "tiltPageTurn",

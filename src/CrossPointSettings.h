@@ -311,6 +311,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t textAntiAliasing = 1;
   // Short power button click behaviour
   uint8_t shortPwrBtn = IGNORE;
+  // Let a short click wake the device from sleep, leaving shortPwrBtn to decide
+  // only what a click does while it is awake. Off by default: it forfeits the
+  // ghost-wake debounce in main.cpp's PowerButton wake case, so a wake line that
+  // pulses on its own boots the device and leaves it on. SLEEP already implies it.
+  uint8_t shortClickWakes = 0;
   // X4 Pro: double-click power toggles the frontlight. Disabling frees the
   // power button for shortPwrBtn actions without the double-click wait.
   uint8_t doubleClickPwrLight = 1;
