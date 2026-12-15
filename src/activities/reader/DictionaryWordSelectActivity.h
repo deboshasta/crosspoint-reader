@@ -24,6 +24,10 @@ class DictionaryWordSelectActivity final : public Activity {
         marginTop(marginTop),
         lookupText(std::move(lookupText)) {}
 
+  // Offer a Highlight button on the definition this opens, so a word looked up
+  // from the book can still be clipped. Set before onEnter.
+  void enableHighlight() { offerHighlight = true; }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -39,6 +43,7 @@ class DictionaryWordSelectActivity final : public Activity {
   int fontId = 0;
 
   std::string lookupText;
+  bool offerHighlight = false;
   bool lookupPending = false;
   Dictionary dict;
   bool dictOpenAttempted = false;

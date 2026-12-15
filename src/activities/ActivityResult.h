@@ -41,7 +41,11 @@ struct PageResult {
 };
 
 struct ClippingResult {
-  enum class Action : uint8_t { Clip, Lookup, Bookmark };
+  // Highlight is the definition viewer asking the reader to save the clipping
+  // the selection had already resolved when the lookup was opened. It carries
+  // none of the fields below: the words are the ones that selection picked and
+  // the reader kept, so nothing is measured a second time.
+  enum class Action : uint8_t { Clip, Lookup, Bookmark, Highlight };
   Action action = Action::Clip;
   std::string text;
   uint16_t startPageOffset = 0;

@@ -18,6 +18,7 @@
 #include "HapticFeedback.h"
 #include "ReaderUtils.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
@@ -162,6 +163,45 @@ void DictionaryDefinitionActivity::onExit() {
   }
 }
 
+namespace {
+bool containsPoint(const Rect& rect, const int x, const int y) {
+  return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
+}
+}  // namespace
+
+// Matches the selection action strip, so the two read as the same control.
+int DictionaryDefinitionActivity::highlightButtonHeight() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  return std::max(36, renderer.getLineHeight(uiScaleSpec().smallFontId) + metrics.menuSpacing * 2);
+}
+
+// What bodyArea() holds back for that button. Reserved for the whole life of
+// the activity once the button is enabled, including at the lookup depths
+// where it is not drawn: the HTML pagination, the plain-text wrap and drawBody
+// all re-derive from bodyArea(), so a height that moved mid-life would leave
+// them disagreeing about how much text fits on a page.
+int DictionaryDefinitionActivity::highlightRowHeight() const {
+  if (!highlightEnabled) return 0;
+  return highlightButtonHeight() + UITheme::getInstance().getMetrics().verticalSpacing;
+}
+
+// Drawn and tappable only at the top of the lookup chain. Deeper definitions
+// are words picked out of a definition, and the clipping the reader is holding
+// is the one from the book -- highlighting that from here would save a passage
+// the reader is no longer looking at.
+bool DictionaryDefinitionActivity::highlightOffered() const {
+  return highlightEnabled && (!lookup || lookup->depth == 0);
+}
+
+Rect DictionaryDefinitionActivity::highlightRect() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const BodyArea body = bodyArea();
+  const int font = uiScaleSpec().smallFontId;
+  const int width = std::min(body.width, renderer.getTextWidth(font, tr(STR_HIGHLIGHT)) + metrics.menuSpacing * 4);
+  return Rect{body.x + (body.width - width) / 2, body.y + body.height + metrics.verticalSpacing, width,
+              highlightButtonHeight()};
+}
+
 DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto orientation = renderer.getOrientation();
@@ -178,7 +218,8 @@ DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea() 
   const int x = contentLeft + metrics.contentSidePadding;
   const int y = std::max(top, isInverted ? metrics.buttonHintsHeight : 0) + metrics.topPadding + metrics.headerHeight +
                 metrics.verticalSpacing;
-  const int bottomArea = std::max(bottom, metrics.buttonHintsHeight) + metrics.verticalSpacing;
+  const int bottomArea =
+      std::max(bottom, metrics.buttonHintsHeight) + metrics.verticalSpacing + highlightRowHeight();
   return {x, y, renderer.getScreenWidth() - contentLeft - contentRight - 2 * metrics.contentSidePadding,
           renderer.getScreenHeight() - y - bottomArea};
 }
@@ -665,6 +706,18 @@ void DictionaryDefinitionActivity::loop() {
   int tx = 0;
   int ty = 0;
   if (mappedInput.wasScreenTapped(tx, ty)) {
+    // The button sits in the row reserved below the body, which is inside the
+    // next-page tap zone, so it has to be tested before them or the tap turns
+    // the page instead. The words are already resolved in the reader, so the
+    // result only has to say which button was pressed.
+    if (highlightOffered() && !messageVisible && containsPoint(highlightRect(), tx, ty)) {
+      haptic_feedback::touchAction();
+      ClippingResult highlight;
+      highlight.action = ClippingResult::Action::Highlight;
+      setResult(std::move(highlight));
+      finish();
+      return;
+    }
     if (tx < renderer.getScreenWidth() / 3) {
       if (currentPage > 0) {
         haptic_feedback::touchAction();
@@ -759,6 +812,15 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   drawBody(fontId, body.x, body.y, currentPage);  // scan pass: records codepoints only
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
+
+  if (highlightOffered()) {
+    const Rect button = highlightRect();
+    const int font = uiScaleSpec().smallFontId;
+    const char* label = tr(STR_HIGHLIGHT);
+    renderer.drawRect(button.x, button.y, button.width, button.height);
+    renderer.drawText(font, button.x + (button.width - renderer.getTextWidth(font, label)) / 2,
+                      button.y + (button.height - renderer.getLineHeight(font)) / 2, label, true);
+  }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
                                             (currentPage + 1 < totalPages ? ">" : ""));

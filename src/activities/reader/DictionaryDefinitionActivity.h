@@ -29,6 +29,12 @@ class DictionaryDefinitionActivity final : public Activity {
 
   bool enableLookup(Dictionary& dictionary, std::string&& query);
 
+  // Show a Highlight button under the definition, which finishes with
+  // ClippingResult::Action::Highlight so the reader saves the selection that
+  // opened this lookup. Set before onEnter: it changes how much height the
+  // body gets, and that has to hold still for the life of the activity.
+  void enableHighlight() { highlightEnabled = true; }
+
   // Opt-in sibling browsing for list-backed viewers (the clippings list).
   // delta is +1 next / -1 previous. Left unset by dictionary lookups, which
   // keeps horizontal swipes unused there as before.
@@ -74,6 +80,10 @@ class DictionaryDefinitionActivity final : public Activity {
   };
 
   BodyArea bodyArea() const;
+  int highlightButtonHeight() const;
+  int highlightRowHeight() const;
+  Rect highlightRect() const;
+  bool highlightOffered() const;
 
   struct Definition {
     std::string headword;
@@ -127,6 +137,7 @@ class DictionaryDefinitionActivity final : public Activity {
 
   Definition content;
   const bool htmlDefinition;
+  bool highlightEnabled = false;
   std::unique_ptr<LookupState> lookup;
   BrowseHandler browse;
   BrowseCommit browseCommit;

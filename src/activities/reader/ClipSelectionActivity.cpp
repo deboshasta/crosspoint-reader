@@ -505,6 +505,13 @@ bool ClipSelectionActivity::widenToMergeRanges(int& first, int& last) const {
   return moved;
 }
 
+ClippingResult::Action ClipSelectionActivity::singleWordAction() const {
+  if (mode == Mode::Clip && rangeStart >= 0 && rangeStart == selected && lookupAvailable && mappedInput.hasTouch()) {
+    return ClippingResult::Action::Lookup;
+  }
+  return isLookup() ? ClippingResult::Action::Lookup : ClippingResult::Action::Clip;
+}
+
 void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action) {
   if (rangeStart < 0) {
     rangeStart = selected;
@@ -668,11 +675,16 @@ void ClipSelectionActivity::loop() {
     // arrive as a tap on an action, or as a page-turning swipe here or in the
     // reader underneath. A new contact picks an action.
     mappedInput.suppressScreenTouchContact();
-    // More than one word selected: the lift is the confirmation, so clip it
-    // instead of offering the action strip.
-    if (mode == Mode::Clip && rangeStart >= 0 && rangeStart != selected) {
-      confirmSelection(ClippingResult::Action::Clip);
-      return;
+    // The lift is the confirmation, so act on it rather than offering the
+    // action strip: more than one word clips, and a single word opens its
+    // definition. A single word with no dictionary set up still falls through
+    // to the strip, which offers Clip and Bookmark as before.
+    if (mode == Mode::Clip && rangeStart >= 0) {
+      const ClippingResult::Action action = singleWordAction();
+      if (rangeStart != selected || action == ClippingResult::Action::Lookup) {
+        confirmSelection(action);
+        return;
+      }
     }
     requestUpdate();
     return;
@@ -752,7 +764,9 @@ bool ClipSelectionActivity::handleButtons(const uint8_t buttons) {
   }
 
   if (buttons & Input::INPUT_CONFIRM) {
-    confirmSelection(isLookup() ? ClippingResult::Action::Lookup : ClippingResult::Action::Clip);
+    // rangeStart < 0 is the press that anchors the range; singleWordAction
+    // reports the mode default there and confirmSelection does the anchoring.
+    confirmSelection(singleWordAction());
     return true;
   }
 

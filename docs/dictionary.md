@@ -45,7 +45,8 @@ Two ways to start a lookup while reading:
 
 **On touchscreen devices:**
 
-- Tap or drag the selection handles across words to highlight a word or phrase, then tap **Look Up**.
+- Tap or drag the selection handles across words to highlight a phrase, then tap **Look Up**.
+- Started from **Create Clipping**, highlighting a **single word** opens its definition directly, without the **Look Up / Clip / Bookmark** strip — a one-word pick is almost always a lookup. The definition carries a **Highlight** button that clips that word instead (see [The Definition Screen](#the-definition-screen)). With no dictionary selected the strip still appears, and buttons-only devices still clip.
 
 On the very first lookup with a dictionary (and again whenever the `.idx` or `.syn` source file changes), the reader shows *"Indexing dictionary…"* while it builds small sidecar files next to them — a `.qidx` for the word index, and a `.sidx` when a `.syn` synonym file is present. Each sidecar is rebuilt independently, only when its own source changes. This takes a few seconds for large dictionaries and makes all subsequent lookups fast. The sidecars can be deleted safely at any time — they will simply be rebuilt.
 
@@ -70,6 +71,7 @@ Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.
 
 - **Left/Right** or side **Up/Down** — previous / next page
 - **Confirm** — select words or a phrase inside the definition, then choose **Look Up**
+- **Highlight** — a button below the definition on touchscreen devices, shown when the lookup began from a word picked in the book. It saves that word as a clipping and returns to reading. A definition opened from inside another definition does not show it: the words the reader is holding are the ones from the book, not the one on screen
 - **Long press on text** — select the touched word on touchscreen devices when touch reader controls are enabled
 - **Back during selection** — cancel selection
 - **Back while reading a definition** — return to the previous definition. At the first definition, touchscreen devices return to reading; buttons-only devices return to book word selection

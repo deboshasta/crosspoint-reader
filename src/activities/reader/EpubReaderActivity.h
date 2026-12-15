@@ -219,6 +219,13 @@ class EpubReaderActivity final : public ReaderActivity {
   void activateMoreRow(int row);
   void openFootnoteSelect(bool reopenMenuOnCancel);
   void openDictionaryWordSelect();
+  // Writes one resolved selection to the clipping store and reports the
+  // outcome. Shared by the Clip action and by the definition viewer's
+  // Highlight button, which saves the very selection that opened the lookup.
+  void saveSelectionClipping(const ClippingResult& clipping, uint16_t spineIndex, uint16_t startPage, uint16_t endPage,
+                             uint16_t pageCount, uint32_t layoutSignature, uint32_t editStartOffset,
+                             uint32_t editEndOffset, const std::string& bookTitle, const std::string& author,
+                             const std::string& chapterTitle);
   // True once a selection activity has started and owns any live contact.
   bool startClipSelection(int initialX = -1, int initialY = -1,
                           ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip,

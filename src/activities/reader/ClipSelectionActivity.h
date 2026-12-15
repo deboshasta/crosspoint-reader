@@ -99,6 +99,12 @@ class ClipSelectionActivity final : public Activity {
   void moveVertical(int direction);
   void selectIndex(int index);
   void moveToPage(int pageOffset);
+  // What a Confirm on the current range means. A single word goes straight to
+  // its definition on a touch device, where the definition viewer carries a
+  // Highlight button to clip it from. Buttons-only devices keep clipping: they
+  // have no such button, and their Look Up flow already resolves a single word
+  // in one press. Returns Clip wherever that does not apply.
+  ClippingResult::Action singleWordAction() const;
   void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
   void loopButtons();
   bool handleButtons(uint8_t buttons);

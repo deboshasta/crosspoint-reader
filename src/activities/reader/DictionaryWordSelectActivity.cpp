@@ -75,6 +75,7 @@ void DictionaryWordSelectActivity::performLookup() {
       requestUpdate();
       return;
     }
+    if (offerHighlight) activity->enableHighlight();
     startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
       setResult(ActivityResult{result});
       finish();

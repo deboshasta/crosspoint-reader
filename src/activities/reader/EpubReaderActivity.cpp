@@ -621,51 +621,76 @@ bool EpubReaderActivity::startClipSelection(const int initialX, const int initia
         requestUpdate();
         return;
       }
-      startActivityForResult(std::move(lookup), [this](const ActivityResult& result) {
-        if (!result.isCancelled && !mappedInput.hasTouch()) openDictionaryWordSelect();
-      });
+      // On a touch device a lookup is reached by picking a single word, which
+      // no longer stops at the action strip, so the definition carries a
+      // Highlight button to clip that word from. The selection is already
+      // resolved here; this copy is what the button saves.
+      if (mappedInput.hasTouch() && clipping.wordCount > 0) lookup->enableHighlight();
+      startActivityForResult(
+          std::move(lookup), [this, spineIndex, startPage, endPage, pageCount, layoutSignature, editStartOffset,
+                              editEndOffset, picked = clipping, bookTitle, author,
+                              chapterTitle](const ActivityResult& result) {
+            if (result.isCancelled) return;
+            if (const auto* asked = std::get_if<ClippingResult>(&result.data);
+                asked && asked->action == ClippingResult::Action::Highlight) {
+              saveSelectionClipping(picked, spineIndex, startPage, endPage, pageCount, layoutSignature,
+                                    editStartOffset, editEndOffset, bookTitle, author, chapterTitle);
+              return;
+            }
+            if (!mappedInput.hasTouch()) openDictionaryWordSelect();
+          });
       return;
     }
-    const uint16_t paragraphIndex =
-        section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;
-    const auto addResult = CLIPPINGS.addClipping(
-        spineIndex, startPage, endPage, pageCount, clipping.startWordIndex, clipping.endWordIndex, clipping.wordCount,
-        chapterTitle.c_str(), paragraphIndex, clipping.text, layoutSignature, clipping.startOffset,
-        clipping.endOffset,
-        // Replace the edited clipping only if every one of its words was on the
-        // loaded pages. Otherwise this acts as an ordinary clip: the old one is
-        // kept whole and the store reports AlreadyCovered.
-        clipping.editRangeCovered ? editStartOffset : UINT32_MAX,
-        clipping.editRangeCovered ? editEndOffset : UINT32_MAX);
-    bool exported = false;
-    if (addResult == ClippingStore::AddResult::Added) {
-      exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, startPage + 1, clipping.text);
-    }
-    // AlreadyCovered: these words are inside a clipping that already exists, so
-    // the store kept that one and wrote nothing. Report success, because the
-    // passage IS clipped -- and do not export, because the export file already
-    // holds this text as part of the larger clipping.
-    // AlreadyCovered after an EDIT means the edit did not take: the new range
-    // sits inside the clipping it came from and that one was kept. Saying
-    // "saved" there would claim a change that did not happen.
-    // LimitReached is included because an edit is net-zero -- one clipping in,
-    // one out -- so a full book is not really what stopped it. The cap is
-    // checked before anything is absorbed, by design, and cannot know that.
-    // Either way nothing changed, which is what the message says.
-    const bool declinedEdit = editStartOffset != UINT32_MAX &&
-                              (addResult == ClippingStore::AddResult::AlreadyCovered ||
-                               addResult == ClippingStore::AddResult::LimitReached);
-    clippingMessage = addResult == ClippingStore::AddResult::LimitReached  ? StrId::STR_CLIPPING_LIMIT_REACHED
-                      : declinedEdit                                      ? StrId::STR_CLIPPING_UNCHANGED
-                      : addResult == ClippingStore::AddResult::AlreadyCovered ? StrId::STR_CLIPPING_SAVED
-                      : exported                                             ? StrId::STR_CLIPPING_SAVED
-                      : addResult == ClippingStore::AddResult::Added         ? StrId::STR_CLIPPING_EXPORT_FAILED
-                                                                             : StrId::STR_CLIPPING_FAILED;
-    showClippingMessage = true;
-    clippingMessageTime = millis();
-    requestUpdate();
+    saveSelectionClipping(clipping, spineIndex, startPage, endPage, pageCount, layoutSignature,
+                          editStartOffset, editEndOffset, bookTitle, author, chapterTitle);
   });
   return true;
+}
+
+void EpubReaderActivity::saveSelectionClipping(const ClippingResult& clipping, const uint16_t spineIndex,
+                                               const uint16_t startPage, const uint16_t endPage,
+                                               const uint16_t pageCount, const uint32_t layoutSignature,
+                                               const uint32_t editStartOffset, const uint32_t editEndOffset,
+                                               const std::string& bookTitle, const std::string& author,
+                                               const std::string& chapterTitle) {
+  const uint16_t paragraphIndex =
+      section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;
+  const auto addResult = CLIPPINGS.addClipping(
+      spineIndex, startPage, endPage, pageCount, clipping.startWordIndex, clipping.endWordIndex, clipping.wordCount,
+      chapterTitle.c_str(), paragraphIndex, clipping.text, layoutSignature, clipping.startOffset,
+      clipping.endOffset,
+      // Replace the edited clipping only if every one of its words was on the
+      // loaded pages. Otherwise this acts as an ordinary clip: the old one is
+      // kept whole and the store reports AlreadyCovered.
+      clipping.editRangeCovered ? editStartOffset : UINT32_MAX,
+      clipping.editRangeCovered ? editEndOffset : UINT32_MAX);
+  bool exported = false;
+  if (addResult == ClippingStore::AddResult::Added) {
+    exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, startPage + 1, clipping.text);
+  }
+  // AlreadyCovered: these words are inside a clipping that already exists, so
+  // the store kept that one and wrote nothing. Report success, because the
+  // passage IS clipped -- and do not export, because the export file already
+  // holds this text as part of the larger clipping.
+  // AlreadyCovered after an EDIT means the edit did not take: the new range
+  // sits inside the clipping it came from and that one was kept. Saying
+  // "saved" there would claim a change that did not happen.
+  // LimitReached is included because an edit is net-zero -- one clipping in,
+  // one out -- so a full book is not really what stopped it. The cap is
+  // checked before anything is absorbed, by design, and cannot know that.
+  // Either way nothing changed, which is what the message says.
+  const bool declinedEdit = editStartOffset != UINT32_MAX &&
+                            (addResult == ClippingStore::AddResult::AlreadyCovered ||
+                             addResult == ClippingStore::AddResult::LimitReached);
+  clippingMessage = addResult == ClippingStore::AddResult::LimitReached  ? StrId::STR_CLIPPING_LIMIT_REACHED
+                    : declinedEdit                                      ? StrId::STR_CLIPPING_UNCHANGED
+                    : addResult == ClippingStore::AddResult::AlreadyCovered ? StrId::STR_CLIPPING_SAVED
+                    : exported                                             ? StrId::STR_CLIPPING_SAVED
+                    : addResult == ClippingStore::AddResult::Added         ? StrId::STR_CLIPPING_EXPORT_FAILED
+                                                                           : StrId::STR_CLIPPING_FAILED;
+  showClippingMessage = true;
+  clippingMessageTime = millis();
+  requestUpdate();
 }
 
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
