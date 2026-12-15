@@ -1,0 +1,6 @@
+# scripts/patch_sdfat.py and scripts/patch_jpegdec.py feed these to `git apply`,
+# which matches the patch bytes against the dependency's own LF sources. A
+# Windows checkout with core.autocrlf=true writes them CRLF, every hunk is then
+# refused, and the pre-build step fails before anything compiles. Pin them to LF
+# so a fresh clone builds on any platform.
+*.patch text eol=lf
