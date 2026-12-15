@@ -642,6 +642,35 @@ void DictionaryDefinitionActivity::startSelection(const int x, const int y) {
   });
 }
 
+bool DictionaryDefinitionActivity::handleHomeGesture() {
+  // The leftmost quarter is BACK on this screen, never Home and never the
+  // status band. Two reasons, and either alone settles it:
+  //
+  //  - This viewer is always opened FROM something -- a book being read, the
+  //    clipping list, a plugin's catalogue entry, the details screen -- so Home
+  //    would close that outright rather than closing the viewer.
+  //  - The band that quarter shows elsewhere reports how far through a book you
+  //    are, and the book is not what is on screen here.
+  //
+  // It takes the LONG-Back exit rather than the plain one (see loop()): the
+  // gesture means "leave the dictionary", so it unwinds the whole lookup chain
+  // instead of stepping back one nested definition. isCancelled is what tells
+  // the reader's result handler to put nothing back on screen; without it the
+  // non-touch path would reopen the word selector we just left.
+  if (mappedInput.wasStatusBarPeekSwipe()) {
+    if (lookup) {
+      ActivityResult cancelled;
+      cancelled.isCancelled = true;
+      setResult(std::move(cancelled));
+    }
+    finish();
+    return true;
+  }
+  // The rest of the edge keeps the app-wide behaviour: the USB quarter still
+  // offers USB Drive, and anything unclaimed still goes Home.
+  return Activity::handleHomeGesture();
+}
+
 void DictionaryDefinitionActivity::loop() {
   if (initialLayoutFailed) {
     if (millis() - messageTime >= MESSAGE_DURATION_MS) finish();

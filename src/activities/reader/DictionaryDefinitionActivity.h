@@ -59,6 +59,7 @@ class DictionaryDefinitionActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool handleHomeGesture() override;
 
  private:
   // One wrapped display line: a byte span of `definition`. Wrapping keeps

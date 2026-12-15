@@ -53,7 +53,18 @@ class Activity {
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }
-  virtual bool handleHomeGesture() { return false; }
+  // The bottom edge arrives here as one Home gesture and a screen that wants
+  // a quarter of it refines that here; whatever nobody claims still falls
+  // through to Home in ActivityManager::loop(), so no part of the edge goes
+  // inert. The DEFAULT answers the USB quarter, which is what makes that zone
+  // live app-wide instead of in the reader alone.
+  //
+  // EpubReaderActivity overrides this and does NOT chain up: it answers both
+  // of its quarters with an in-page popup, because a full activity over a book
+  // page would disturb the page buffer its status-bar peek paints into. So
+  // there are two USB prompts, and that is deliberate -- the reader's is the
+  // tuned one and is left exactly as it was.
+  virtual bool handleHomeGesture();
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 
   // Start a new activity without destroying the current one

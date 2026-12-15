@@ -77,6 +77,7 @@ Definitions are drawn in your reading font. Dictionaries may use IPA symbols (e.
 - **Back while reading a definition** — return to the previous definition. At the first definition, touchscreen devices return to reading; buttons-only devices return to book word selection
 - **Long Back while reading a definition** — hold **Back** for at least one second, then release to close all definitions and return directly to reading
 - **Long press the header Back arrow** — close all definitions and return directly to reading on touchscreen devices, even when touch reader controls are disabled
+- **Swipe up from the bottom-left corner** — the same exit as a long **Back**: closes all definitions and returns straight to reading. That corner is **Back** on this screen rather than Home, so it never closes the book, and it never shows the battery and clock band it shows elsewhere, because the band reports progress through a book this screen is not displaying. The rest of that edge is unchanged: the bottom-right corner still offers **USB Drive**
 
 During definition word selection, press **Back** to cancel selection first, then hold **Back** or long-press the header Back arrow to leave the lookup chain.
 

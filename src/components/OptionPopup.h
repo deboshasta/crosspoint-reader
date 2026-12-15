@@ -94,7 +94,7 @@ class OptionPopup {
           // Taps on the dialog chrome (title, padding) keep the popup open.
           return true;
         }
-        if (snap.touchReleased && snap.touchX >= 0) {
+        if (tapAwayDismisses && snap.touchReleased && snap.touchX >= 0) {
           // Tap released outside the dialog: dismiss without firing. Swipe-end
           // releases arrive with -1,-1 coords and fall through (no dismiss).
           active = false;
@@ -267,6 +267,18 @@ class OptionPopup {
     onSelectCallback = nullptr;
   }
 
+  // Opt out of tap-away dismissal: the choice then has to be made with one of
+  // the buttons, or Back (handleButtons() still closes on Back, so no dialog
+  // can trap the user). For a dialog raised BY an edge gesture, where the
+  // swipe's own release lands near the edge and the box is under the finger
+  // that just swiped, a tap-away is too easy to fire by accident -- and the
+  // cost is having to repeat the gesture to get the question back.
+  //
+  // Opt-IN rather than the default on purpose: tap-away is what a PICKER wants
+  // (font family, a server list), and 21 of this codebase's 22 OptionPopups
+  // are pickers or ordinary confirmations that keep it.
+  void requireExplicitChoice() { tapAwayDismisses = false; }
+
  public:
   // The dialog has no scrolling, so options past MAX_OPTIONS would render off
   // screen anyway; a fixed cap keeps the DialogOption array on the stack and
@@ -292,6 +304,9 @@ class OptionPopup {
   }
 
   bool active = false;
+  // Set once by requireExplicitChoice(); activate() deliberately does not
+  // reset it, so a popup opted out stays opted out across re-shows.
+  bool tapAwayDismisses = true;
   std::string title;
   std::string headline;
   std::string message;

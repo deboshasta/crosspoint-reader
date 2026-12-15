@@ -27,6 +27,7 @@
 
 #include "../../util/BookmarkFile.h"
 #include "BookmarkEntry.h"
+#include "../../components/StatusPeekBand.h"
 #include "ChapterBuildGate.h"
 #include "ClipSelectionActivity.h"
 #include "ClippingStore.h"
@@ -2662,27 +2663,9 @@ void EpubReaderActivity::renderStatusBar() const {
 // in its own right. On EEGO A4, the one board that sets it, the two therefore sit
 // 6px apart.
 void EpubReaderActivity::renderStatusBarPeek() const {
-  // 2.25x the font the status bar itself uses. Chosen here, not measured on
-  // hardware: it wants a look on the device before it is called final. drawScaledCodepoint() resamples the glyph
-  // bitmap, so no larger face has to be loaded or shipped; the cost is soft
-  // outlines, and less of it the lower this goes.
-  //
-  // Held as 8.8 fixed point rather than an integer multiplier so it can take a
-  // fractional step like this one. Every field width, the band height and the
-  // baseline derive from it, so it stays the only number to change.
-  constexpr int PEEK_SCALE256 = 576;  // 2.25 * 256
-  constexpr int PEEK_PADDING = 6;
-
-  char battery[8];
-  snprintf(battery, sizeof(battery), "%u%%", static_cast<unsigned>(powerManager.getBatteryPercentage()));
-
-  // Always 12-hour h:mm with AM/PM, deliberately not SETTINGS.clockFormat, whose
-  // default is 24-hour -- so for most readers this band and the configured status
-  // bar show the same minute in two different formats. A board with no RTC leaves
-  // the middle third blank rather than showing a placeholder.
-  char clock[12] = "";
-  const bool haveClock = halClock.isAvailable() && halClock.formatTime(clock, sizeof(clock), true);
-
+  // The band itself is shared with every non-reader screen; only the
+  // right-hand field is the reader's own, because it reports how far through
+  // THIS book you are and no other screen is displaying one.
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float chapterProgress = pageCount > 0 ? static_cast<float>(currentPage) / pageCount : 0.0f;
@@ -2690,33 +2673,7 @@ void EpubReaderActivity::renderStatusBarPeek() const {
   char progress[8];
   snprintf(progress, sizeof(progress), "%d%%", clampPercent(static_cast<int>(bookProgress + 0.5f)));
 
-  int marginTop, marginRight, marginBottom, marginLeft;
-  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
-
-  const int lineHeight = renderer.getLineHeight(SMALL_FONT_ID) * PEEK_SCALE256 / 256;
-  int bandY = renderer.getScreenHeight() - marginBottom - lineHeight - PEEK_PADDING * 2;
-  if (bandY < marginTop) bandY = marginTop;
-  const int bandHeight = renderer.getScreenHeight() - marginBottom - bandY;
-  if (bandHeight <= 0) return;
-  renderer.fillRect(0, bandY, renderer.getScreenWidth(), bandHeight, false);
-
-  const int baseline = bandY + PEEK_PADDING + renderer.getFontAscenderSize(SMALL_FONT_ID) * PEEK_SCALE256 / 256;
-
-  // Keep the side fields out of a rounded corner, as drawStatusBar does.
-  const int corner = BoardConfig::ACTIVE.bottomCornerRadius != 0 ? BoardConfig::ACTIVE.bottomCornerRadius
-                                                                 : BoardConfig::ACTIVE.cornerRadius;
-  const int leftX = std::max(marginLeft, corner) + PEEK_PADDING;
-  const int rightEdge = renderer.getScreenWidth() - std::max(marginRight, corner) - PEEK_PADDING;
-
-  renderer.drawScaledText(SMALL_FONT_ID, battery, EpdFontFamily::REGULAR, leftX, baseline, PEEK_SCALE256);
-  if (haveClock) {
-    const int clockWidth = renderer.getScaledTextWidth(SMALL_FONT_ID, clock, EpdFontFamily::REGULAR, PEEK_SCALE256);
-    renderer.drawScaledText(SMALL_FONT_ID, clock, EpdFontFamily::REGULAR, (renderer.getScreenWidth() - clockWidth) / 2,
-                            baseline, PEEK_SCALE256);
-  }
-  const int progressWidth = renderer.getScaledTextWidth(SMALL_FONT_ID, progress, EpdFontFamily::REGULAR, PEEK_SCALE256);
-  renderer.drawScaledText(SMALL_FONT_ID, progress, EpdFontFamily::REGULAR, rightEdge - progressWidth, baseline,
-                          PEEK_SCALE256);
+  drawStatusPeekBand(renderer, progress);
 }
 
 // Refine the bottom edge, or decline and let the manager take the swipe as
@@ -2761,6 +2718,11 @@ bool EpubReaderActivity::promptUsbTransfer() {
   // way those do (Clear, Delete, Update), so the two buttons read as the choice
   // rather than as a generic yes/no -- and it agrees with the dialog's title.
   const char* options[2] = {I18N.get(StrId::STR_CANCEL), I18N.get(StrId::STR_USB_DRIVE)};
+  // Answered with a button or Back, never by tapping the page behind it: this
+  // dialog is raised BY the bottom-edge swipe, so the finger that opened it is
+  // already at the edge, outside the box. Same call in Activity.cpp for the
+  // version every other screen gets.
+  usbConfirmPopup.requireExplicitChoice();
   usbConfirmPopup.showMessage(I18N.get(StrId::STR_USB_DRIVE), I18N.get(StrId::STR_USB_DRIVE_SWIPE_CONFIRM),
                               options, 2, 0, [this](const int index) {
                                 // goToUsbDrive() self-guards on FREEINK_CAP_USB_MSC and

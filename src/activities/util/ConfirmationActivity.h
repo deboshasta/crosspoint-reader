@@ -20,6 +20,12 @@ class ConfirmationActivity : public Activity {
                        const std::string& body, const std::string& cancelLabel = {},
                        const std::string& confirmLabel = {});
 
+  // Forwarded to the popup; see OptionPopup::requireExplicitChoice(). Set it
+  // BEFORE the activity is started: onEnter() shows the popup, and activate()
+  // does not reset the flag. Only the bottom-edge USB prompt uses it, because
+  // that one is raised by a swipe; the delete confirmations keep tap-away.
+  void requireExplicitChoice() { confirmPopup.requireExplicitChoice(); }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&& lock) override;

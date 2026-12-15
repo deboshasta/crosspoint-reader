@@ -123,12 +123,19 @@ void ActivityManager::loop() {
     // (EpubReaderActivity does, for the status bar peek and USB transfer). A
     // quarter nobody claims therefore still goes Home, so no part of the edge
     // can become a dead strip.
-    if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
+    if (mappedInput.wasHomeGesture()) {
       if (currentActivity->handleHomeGesture()) {
         return;
       }
-      goHome();
-      return;
+      // Home is already here, so there is nothing to go to: let the swipe fall
+      // through to the rest of this loop exactly as it did before the activity
+      // was asked, rather than consuming it. Asking first is what gives the
+      // Home screen the two refined quarters; everything it declines behaves
+      // as it always has.
+      if (!currentActivity->isHomeActivity()) {
+        goHome();
+        return;
+      }
     }
 
     // Tap-first control-center entry: a tap on the status-bar band of the
